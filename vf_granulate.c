@@ -43,7 +43,7 @@
 #define RGB_1_OFFSET 1
 #define RGB_2_OFFSET 2
 
-static const uint32_t jitter_amount[] = {0, (1u << 15) - 1, (1u << 14) - 1, (1u << 13) - 1, (1u << 12) - 1, (1u << 11) - 1, (1u << 10) - 1, (1u << 9) - 1, (1u << 7) - 1, (1u << 5) - 1};
+static const uint32_t jitter_amount[] = {0, (1u << 15) - 1, (1u << 14) - 1, (1u << 13) - 1, (1u << 12) - 1, (1u << 11) - 1, (1u << 10) - 1, (1u << 8) - 1, (1u << 6) - 1, (1u << 4) - 1};
 
 typedef enum FilterMode {
     MODE_PIXELS,
