@@ -27,13 +27,13 @@ Nella root di ffmpeg, mandare comando "./configure" e poi "make".
 `jitter` : quantità di jitter applicato alla durata dei grani [UINT 0 - 9] [default 0]
 
 `mode` : tipo di grani da usare  
-    0 = pixel : grani interi (default)  
+    0 = pixel : grani interi [default]  
     1 = interlaced h : grani a righe alterne  
     2 = interlaced v : grani a colonne alterne  
     3 = dither : grani che alternano pixel originali e granulati in modo casuale  
 
 `ghosting` : divisione dei componenti  
-    0 = no ghosting : nessun ghosting (default)  
+    0 = no ghosting : nessun ghosting [default]  
     1 = luma ghosting : solo componente luma usata per granulare  
     2 = chroma ghosting : solo componente chroma usata per granulare 
 
@@ -60,7 +60,7 @@ Per usare il filtro:
 Per usare il filtro con Output diretto in riproduzione:  
 ./ffmpeg -stream_loop -1 -re -i "path file di input" -vf "granulate=parameter1=x:parameter2=y..." -f matroska - | (programma di gestione output es. cvlc) -  
 I seguenti parametri sono modulabili runtime:  
-`duration` `jitter` `mode` `ghosting` `grain_w` `grain_h` `zoom` `zoom_time` `static_grains` `static_time`
+`duration` `jitter` `mode` `ghosting` `grain_w` `grain_h` `zoom` `zoom_time` `static_grains` `static_time`  
 Per modifica runtime premere `c` sull'interfaccia ffmpeg e scrivere:  
 `granulate (time to wait "-1" for ASAP) "param" "value"` Premere invio
 
@@ -93,13 +93,13 @@ Go back to ffmpeg root and send command "./configure" and then "make".
 `jitter` : set the amount of jitter applied to grain duration [UINT 0 - 9] [default 0]
 
 `mode` : type of grains  
-    0 = pixel : rectangular grains (default)  
+    0 = pixel : rectangular grains [default]  
     1 = interlaced h : granulates every other line  
     2 = interlaced v : granulates every other column  
     3 = dither : sets random interlacing of granulated pixels and original pixels  
 
 `ghosting` : isolate components  
-    0 = no ghosting : no ghosting (default)  
+    0 = no ghosting : no ghosting [default]  
     1 = luma ghosting : only luma granulation  
     2 = chroma ghosting : only chroma granulation  
 
