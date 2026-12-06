@@ -37,12 +37,13 @@
 #include "video.h"
 #include <limits.h>
 #include <stdint.h>
-#include <string.h>
 
 #define N_RGB_PLANES 3
 #define RGB_0_OFFSET 0
 #define RGB_1_OFFSET 1
 #define RGB_2_OFFSET 2
+
+static const uint32_t jitter_amount[] = {0, (1u << 15) - 1, (1u << 14) - 1, (1u << 13) - 1, (1u << 12) - 1, (1u << 11) - 1, (1u << 10) - 1, (1u << 9) - 1, (1u << 7) - 1, (1u << 5) - 1};
 
 typedef enum FilterMode {
     MODE_PIXELS,
@@ -64,31 +65,30 @@ typedef void (*copy_grain)(AVFrame *dst, const AVFrame *src, int sx, int sy, int
 typedef struct GrainPos {
     int pos_x, pos_y;
     int g_pos_x, g_pos_y;
-    unsigned int delay_offset;
-    unsigned int zoom_offset_w, zoom_offset_h;
+    unsigned int time_offset, time_set, time_count;
+    int zoom_offset_w, zoom_offset_h;
 } GrainPos;
 
 typedef struct GranulateContext {
     const AVClass *class;
 
-    int PixFmt;
     uint8_t log2_chroma_h, log2_chroma_w;
     copy_grain copy_grain_fn;
-    unsigned int n_grains;
-    unsigned int buffer_size, buffer_index, buffer_full;
     AVFrame **fbuffer;
-    unsigned int delay;
-    unsigned int delay_set;
+    unsigned int n_grains;
+    unsigned int buffer_size, buffer_index;
+    unsigned int buffer_full;
+    unsigned int duration;
+    unsigned int jitter;
     filter_mode mode;
     ghosting_mode ghosting;
-    unsigned int grain_w, grain_h;
-    unsigned int set_grain_w, set_grain_h;
-    int fullscreen;
-    unsigned int zoom_amount, zoom_set;
-    unsigned int offset_time;
-    int static_grains;
-    int grains_set;
-    unsigned int reset_time;
+    int grain_w, grain_h;
+    unsigned int fullscreen;
+    int set_grain_w, set_grain_h;
+    unsigned int zoom, zoom_set, zoom_time;
+    int zoom_range_w, zoom_range_h;
+    unsigned int static_grains;
+    unsigned int static_time;
     AVLFG *lfg;
     int64_t seed;
     GrainPos *grain_pos;
@@ -100,17 +100,18 @@ typedef struct GranulateContext {
 #define R AV_OPT_FLAG_RUNTIME_PARAM
 
 static const AVOption granulate_options[] = {
-    {"n_grains", "number of grains per frame", OFFSET(n_grains), AV_OPT_TYPE_UINT, {.i64=0}, 0, UINT_MAX, FLAGS},
+    {"n_grains", "number of grains per frame", OFFSET(n_grains), AV_OPT_TYPE_UINT, {.i64=1}, 0, UINT_MAX, FLAGS},
     {"buffer", "set the size of the buffer", OFFSET(buffer_size), AV_OPT_TYPE_UINT, {.i64=1}, 1, 8192, FLAGS},
-    {"delay", "set number of frames before refresh of buffer offset", OFFSET(delay), AV_OPT_TYPE_UINT, {.i64=0}, 0, UINT_MAX, FLAGS | R},
+    {"duration", "set the duration in frames of grains", OFFSET(duration), AV_OPT_TYPE_UINT, {.i64=1}, 1, UINT_MAX, FLAGS | R},
+    {"jitter", "set the amount of jitter applied to grain duration", OFFSET(jitter), AV_OPT_TYPE_UINT, {.i64=0}, 0, 9, FLAGS | R},
     {"mode", "set mode", OFFSET(mode), AV_OPT_TYPE_INT, {.i64=MODE_PIXELS}, MODE_PIXELS, MODE_DITHER, FLAGS | R},
     {"ghosting", "select type of ghosting", OFFSET(ghosting), AV_OPT_TYPE_INT, {.i64=NO_GHOSTING}, NO_GHOSTING, CHROMA_GHOSTING, FLAGS | R},
     {"grain_w", "set the width of each grain in px", OFFSET(grain_w), AV_OPT_TYPE_UINT, {.i64=0}, 0, 8192, FLAGS | R},
     {"grain_h", "set the height of each grain in px", OFFSET(grain_h), AV_OPT_TYPE_UINT, {.i64=0}, 0, 8192, FLAGS | R},
-    {"zoom", "set zoom amount", OFFSET(zoom_amount), AV_OPT_TYPE_UINT, {.i64=1}, 1, 256, FLAGS | R},
-    {"offset_time", "set number of frames before zoom offset is reset", OFFSET(offset_time), AV_OPT_TYPE_UINT, {.i64=0}, 0, UINT_MAX, FLAGS | R},
+    {"zoom", "set zoom amount", OFFSET(zoom), AV_OPT_TYPE_UINT, {.i64=1}, 1, 256, FLAGS | R},
+    {"zoom_time", "set number of frames before zoom offset is reset", OFFSET(zoom_time), AV_OPT_TYPE_UINT, {.i64=0}, 0, UINT_MAX, FLAGS | R},
     {"static_grains", "toggle stable grain position", OFFSET(static_grains), AV_OPT_TYPE_BOOL, {.i64=0}, 0, 1, FLAGS | R},
-    {"reset_time","set number of frames before static grains are reset", OFFSET(reset_time), AV_OPT_TYPE_UINT, {.i64=0}, 0, UINT_MAX, FLAGS | R},
+    {"static_time","set number of frames before static grains are reset", OFFSET(static_time), AV_OPT_TYPE_UINT, {.i64=0}, 0, UINT_MAX, FLAGS | R},
     {"seed", "set seed for AVlfg", OFFSET(seed), AV_OPT_TYPE_INT64, {.i64=-1}, -1, UINT32_MAX, FLAGS},
     { NULL }
 };
@@ -134,27 +135,25 @@ static av_cold int init(AVFilterContext *ctx)
 
         if (!granulate_ctx->grain_pos)
             return AVERROR(ENOMEM);
-    }
 
-    granulate_ctx->fbuffer = av_calloc(granulate_ctx->buffer_size, sizeof(AVFrame *));
+        granulate_ctx->fbuffer = av_calloc(granulate_ctx->buffer_size, sizeof(AVFrame *));
 
-    if (!granulate_ctx->fbuffer)
-        return AVERROR(ENOMEM);
-
-    for (unsigned i = 0; i < granulate_ctx->buffer_size; i++) {
-        granulate_ctx->fbuffer[i] = av_frame_alloc();
-
-        if (!granulate_ctx->fbuffer[i])
+        if (!granulate_ctx->fbuffer)
             return AVERROR(ENOMEM);
+
+        for (unsigned i = 0; i < granulate_ctx->buffer_size; i++) {
+            granulate_ctx->fbuffer[i] = av_frame_alloc();
+
+            if (!granulate_ctx->fbuffer[i])
+                return AVERROR(ENOMEM);
+        }
     }
     granulate_ctx->buffer_index = 0;
     granulate_ctx->frame_count = 0;
+    granulate_ctx->zoom_set = 0;
     granulate_ctx->set_grain_w = 0;
     granulate_ctx->set_grain_h = 0;
     granulate_ctx->fullscreen = 1;
-    granulate_ctx->delay_set = 0;
-    granulate_ctx->grains_set = 0;
-    granulate_ctx->zoom_set = 0;
     granulate_ctx->buffer_full = 0;
 
     return 0;
@@ -162,8 +161,12 @@ static av_cold int init(AVFilterContext *ctx)
 
 static int query_formats(const AVFilterContext *ctx, AVFilterFormatsConfig **cfg_in, AVFilterFormatsConfig **cfg_out)
 {
+    GranulateContext *granulate_ctx = ctx->priv;
     static const enum AVPixelFormat pix_fmts[] = {AV_PIX_FMT_YUV420P, AV_PIX_FMT_YUV422P, AV_PIX_FMT_YUV444P,
                                                 AV_PIX_FMT_GRAY8, AV_PIX_FMT_RGB24, AV_PIX_FMT_BGR24, AV_PIX_FMT_NONE};
+
+    if (!granulate_ctx->n_grains)
+        return 0;
 
     return ff_set_pixel_formats_from_list2(ctx, cfg_in, cfg_out, pix_fmts);
 }
@@ -185,22 +188,25 @@ static int config_props(AVFilterLink *inlink)
     GranulateContext *granulate_ctx = ctx->priv;
     const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(inlink->format);
 
+    if (!granulate_ctx->n_grains)
+        goto end_config;
+
     granulate_ctx->log2_chroma_h = desc->log2_chroma_h;
     granulate_ctx->log2_chroma_w = desc->log2_chroma_w;
 
     switch (inlink->format) {
-        case (AV_PIX_FMT_YUV420P):
-            granulate_ctx->PixFmt = AV_PIX_FMT_YUV420P; granulate_ctx->copy_grain_fn = copy_grain_YUV; break;
-        case (AV_PIX_FMT_YUV422P):
-            granulate_ctx->PixFmt = AV_PIX_FMT_YUV422P; granulate_ctx->copy_grain_fn = copy_grain_YUV; break;
-        case (AV_PIX_FMT_YUV444P):
-            granulate_ctx->PixFmt = AV_PIX_FMT_YUV444P; granulate_ctx->copy_grain_fn = copy_grain_YUV; break;
-        case (AV_PIX_FMT_GRAY8):
-            granulate_ctx->PixFmt = AV_PIX_FMT_GRAY8; granulate_ctx->copy_grain_fn = copy_grain_GRAY; break;
-        case (AV_PIX_FMT_RGB24):
-            granulate_ctx->PixFmt = AV_PIX_FMT_RGB24; granulate_ctx->copy_grain_fn = copy_grain_RGB; break;
-        case (AV_PIX_FMT_BGR24):
-            granulate_ctx->PixFmt = AV_PIX_FMT_BGR24; granulate_ctx->copy_grain_fn = copy_grain_RGB; break;
+        case AV_PIX_FMT_YUV420P:
+            granulate_ctx->copy_grain_fn = copy_grain_YUV; break;
+        case AV_PIX_FMT_YUV422P:
+            granulate_ctx->copy_grain_fn = copy_grain_YUV; break;
+        case AV_PIX_FMT_YUV444P:
+            granulate_ctx->copy_grain_fn = copy_grain_YUV; break;
+        case AV_PIX_FMT_GRAY8:
+            granulate_ctx->copy_grain_fn = copy_grain_GRAY; break;
+        case AV_PIX_FMT_RGB24:
+            granulate_ctx->copy_grain_fn = copy_grain_RGB; break;
+        case AV_PIX_FMT_BGR24:
+            granulate_ctx->copy_grain_fn = copy_grain_RGB; break;
         default:
             return AVERROR(EINVAL);
     }
@@ -217,7 +223,7 @@ static int config_props(AVFilterLink *inlink)
         if (ret < 0)
             return ret;
     }
-
+end_config:
     return 0;
 }
 
@@ -401,10 +407,10 @@ static void granulate_rand(const GranulateContext *ctx, AVFrame *dst, AVFrame **
     int grain_w = ctx->grain_w;
     int grain_h = ctx->grain_h;
     unsigned n_grains = ctx->n_grains;
-    int g_src = 0;
+    unsigned g_src = 0;
 
     for (unsigned grain_count = 0; grain_count < n_grains; grain_count++) {
-        if (!ctx->delay_set) {
+        if (!ctx->grain_pos[grain_count].time_set) {
             if (ctx->buffer_full) {
                 g_src = av_lfg_get(ctx->lfg) % ctx->buffer_size;
                 src_f = src[g_src];
@@ -415,7 +421,7 @@ static void granulate_rand(const GranulateContext *ctx, AVFrame *dst, AVFrame **
             }
         }
         else {
-            g_src = (ctx->grain_pos[grain_count].delay_offset + ctx->frame_count) % ctx->buffer_size;
+            g_src = (ctx->grain_pos[grain_count].time_offset + ctx->frame_count) % ctx->buffer_size;
             src_f = src[g_src];
         }
         int sx = av_lfg_get(ctx->lfg) % (width - grain_w + 1);
@@ -423,7 +429,7 @@ static void granulate_rand(const GranulateContext *ctx, AVFrame *dst, AVFrame **
         int dx = av_lfg_get(ctx->lfg) % (width - grain_w + 1);
         int dy = av_lfg_get(ctx->lfg) % (height - grain_h + 1);
 
-        ctx->copy_grain_fn(dst, src_f, sx + ctx->grain_pos[grain_count].zoom_offset_w, sy + ctx->grain_pos[grain_count].zoom_offset_h, dx, dy, grain_w, grain_h, ctx->mode, ctx->ghosting, ctx->zoom_amount, ctx->log2_chroma_h, ctx->log2_chroma_w, ctx->lfg);
+        ctx->copy_grain_fn(dst, src_f, sx + ctx->grain_pos[grain_count].zoom_offset_w, sy + ctx->grain_pos[grain_count].zoom_offset_h, dx, dy, grain_w, grain_h, ctx->mode, ctx->ghosting, ctx->zoom, ctx->log2_chroma_h, ctx->log2_chroma_w, ctx->lfg);
     }
 }
 
@@ -435,10 +441,10 @@ static void granulate_pos(const GranulateContext *ctx, AVFrame *dst, AVFrame **s
     int grain_h = ctx->grain_h;
     unsigned n_grains = ctx->n_grains;
     GrainPos *grain_pos = ctx->grain_pos;
-    int g_src = 0;
+    unsigned g_src = 0;
 
     for (unsigned grain_count = 0; grain_count < n_grains; grain_count++) {
-        if (!ctx->delay_set) {
+        if (!ctx->grain_pos[grain_count].time_set) {
             if (ctx->buffer_full) {
                 g_src = av_lfg_get(ctx->lfg) % ctx->buffer_size;
                 src_f = src[g_src];
@@ -449,14 +455,14 @@ static void granulate_pos(const GranulateContext *ctx, AVFrame *dst, AVFrame **s
             }
         }
         else {
-            g_src = (ctx->grain_pos[grain_count].delay_offset + ctx->frame_count) % ctx->buffer_size;
+            g_src = (ctx->grain_pos[grain_count].time_offset + ctx->frame_count) % ctx->buffer_size;
             src_f = src[g_src];
         }
-        ctx->copy_grain_fn(dst, src_f, grain_pos[grain_count].g_pos_x + grain_pos[grain_count].zoom_offset_w, grain_pos[grain_count].g_pos_y + grain_pos[grain_count].zoom_offset_h, grain_pos[grain_count].pos_x, grain_pos[grain_count].pos_y, grain_w, grain_h, ctx->mode, ctx->ghosting, ctx->zoom_amount, ctx->log2_chroma_h, ctx->log2_chroma_w, ctx->lfg);
+        ctx->copy_grain_fn(dst, src_f, grain_pos[grain_count].g_pos_x + grain_pos[grain_count].zoom_offset_w, grain_pos[grain_count].g_pos_y + grain_pos[grain_count].zoom_offset_h, grain_pos[grain_count].pos_x, grain_pos[grain_count].pos_y, grain_w, grain_h, ctx->mode, ctx->ghosting, ctx->zoom, ctx->log2_chroma_h, ctx->log2_chroma_w, ctx->lfg);
     }
 }
 
-static void set_pos(const GranulateContext *ctx, int width, int height)
+static void set_pos(GranulateContext *ctx, int width, int height)
 {
     int grain_w = ctx->grain_w;
     int grain_h = ctx->grain_h;
@@ -469,29 +475,33 @@ static void set_pos(const GranulateContext *ctx, int width, int height)
         grain_pos[grain_count].pos_x = av_lfg_get(ctx->lfg) % (width - grain_w + 1);
         grain_pos[grain_count].pos_y = av_lfg_get(ctx->lfg) % (height - grain_h + 1);
     }
+    ctx->set_grain_w = ctx->grain_w;
+    ctx->set_grain_h = ctx->grain_h;
 }
 
-static void set_delay(const GranulateContext *ctx)
+static void set_time(GranulateContext *ctx, unsigned grain_count)
 {
-    unsigned n_grains = ctx->n_grains;
-    if (ctx->delay_set && ctx->frame_count % ctx->delay)
-        return;
-    for (unsigned grain_count = 0; grain_count < n_grains; grain_count++)
-        ctx->grain_pos[grain_count].delay_offset = 1 + (av_lfg_get(ctx->lfg) % (ctx->buffer_size - 1));
-}
-
-static void set_offset(GranulateContext *ctx, unsigned grain_count) {
     GrainPos *grain_pos = ctx->grain_pos;
-    grain_pos[grain_count].zoom_offset_w = av_lfg_get(ctx->lfg) % (ctx->grain_w - (ctx->grain_w / ctx->zoom_amount));
-    grain_pos[grain_count].zoom_offset_h = av_lfg_get(ctx->lfg) % (ctx->grain_h - (ctx->grain_h / ctx->zoom_amount));
+    grain_pos[grain_count].time_offset = 1 + (av_lfg_get(ctx->lfg) % (ctx->buffer_size - 1));
+    grain_pos[grain_count].time_set = ctx->duration;
+    grain_pos[grain_count].time_count = 0;
 }
 
-static void unset_offset(GranulateContext *ctx, unsigned grain_count) {
+static void set_zoom(GranulateContext *ctx, unsigned grain_count)
+{
     GrainPos *grain_pos = ctx->grain_pos;
-    grain_pos[grain_count].zoom_offset_w = 0;
-    grain_pos[grain_count].zoom_offset_h = 0;
+    grain_pos[grain_count].zoom_offset_w = ctx->zoom > 1 ? av_lfg_get(ctx->lfg) % ctx->zoom_range_w : 0;
+    grain_pos[grain_count].zoom_offset_h = ctx->zoom > 1 ? av_lfg_get(ctx->lfg) % ctx->zoom_range_h : 0;
+    ctx->zoom_set = ctx->zoom;
 }
 
+static unsigned jitter(const GranulateContext *ctx)
+{
+    if (ctx->jitter && !(av_lfg_get(ctx->lfg) & (jitter_amount[ctx->jitter])))
+        return 1;
+    else
+        return 0;
+}
 
 static int filter_frame(AVFilterLink *inlink, AVFrame *in)
 {
@@ -527,54 +537,30 @@ static int filter_frame(AVFilterLink *inlink, AVFrame *in)
         granulate_ctx->grain_h = height;
     }
 
-    if (!granulate_ctx->delay)
-        granulate_ctx->delay_set = 0;
+    granulate_ctx->zoom_range_w = granulate_ctx->grain_w - ((granulate_ctx->grain_w - 1) / granulate_ctx->zoom);
+    granulate_ctx->zoom_range_h = granulate_ctx->grain_h - ((granulate_ctx->grain_h - 1) / granulate_ctx->zoom);
 
-    if (!granulate_ctx->zoom_set && granulate_ctx->zoom_amount > 1) {
-        for (unsigned grain_count = 0; grain_count < granulate_ctx->n_grains; grain_count++)
-            set_offset(granulate_ctx, grain_count);
-        granulate_ctx->zoom_set = 1;
+    const int general_zoom_redraw = (granulate_ctx->zoom_set != granulate_ctx->zoom || (granulate_ctx->zoom_time) && !(granulate_ctx->frame_count % granulate_ctx->zoom_time));
+
+    for (unsigned grain_count = 0; grain_count < granulate_ctx->n_grains; grain_count++) {
+        if (general_zoom_redraw || granulate_ctx->grain_pos[grain_count].zoom_offset_w >= granulate_ctx->zoom_range_w || granulate_ctx->grain_pos[grain_count].zoom_offset_h >= granulate_ctx->zoom_range_h)
+            set_zoom(granulate_ctx, grain_count);
     }
-
-    if (granulate_ctx->zoom_set && granulate_ctx->zoom_amount == 1) {
-        for (unsigned grain_count = 0; grain_count < granulate_ctx->n_grains; grain_count++)
-            unset_offset(granulate_ctx, grain_count);
-        granulate_ctx->zoom_set = 0;
-    }
-
-    if (granulate_ctx->zoom_set && granulate_ctx->zoom_amount > 1) {
-        for (unsigned grain_count = 0; grain_count < granulate_ctx->n_grains; grain_count++) {
-            if (granulate_ctx->grain_pos[grain_count].zoom_offset_w >= (granulate_ctx->grain_w - (granulate_ctx->grain_w / granulate_ctx->zoom_amount)) || granulate_ctx->grain_pos[grain_count].zoom_offset_h >= (granulate_ctx->grain_h - (granulate_ctx->grain_h / granulate_ctx->zoom_amount)))
-                set_offset(granulate_ctx, grain_count);
-        }
-        if (granulate_ctx->offset_time) {
-            if (!(granulate_ctx->frame_count % granulate_ctx->offset_time)) {
-                for (unsigned grain_count = 0; grain_count < granulate_ctx->n_grains; grain_count++)
-                    set_offset(granulate_ctx, grain_count);
-            }
-        }
-    }
-
 
     AVFrame *buf = granulate_ctx->fbuffer[granulate_ctx->buffer_index];
     ret = av_frame_copy(buf, in);
     if (ret < 0)
         goto fail;
 
-    if (granulate_ctx->delay && granulate_ctx->buffer_size > 1 && granulate_ctx->buffer_full) {
-        set_delay(granulate_ctx);
-        granulate_ctx->delay_set = 1;
+    if (granulate_ctx->buffer_size > 1 && granulate_ctx->buffer_full) {
+        for (unsigned grain_count = 0; grain_count < granulate_ctx->n_grains; grain_count++) {
+            if (++granulate_ctx->grain_pos[grain_count].time_count >= granulate_ctx->grain_pos[grain_count].time_set || jitter(granulate_ctx))
+                set_time(granulate_ctx, grain_count);
+        }
     }
 
     if (granulate_ctx->static_grains) {
-        if (!granulate_ctx->grains_set || granulate_ctx->grain_w != granulate_ctx->set_grain_w || granulate_ctx->grain_h != granulate_ctx->set_grain_h) {
-            set_pos(granulate_ctx, width, height);
-            granulate_ctx->grains_set = 1;
-            granulate_ctx->set_grain_w = granulate_ctx->grain_w;
-            granulate_ctx->set_grain_h = granulate_ctx->grain_h;
-            granulate_pos(granulate_ctx, out, granulate_ctx->fbuffer, width, height);
-        }
-        else if (granulate_ctx->reset_time && !(granulate_ctx->frame_count % granulate_ctx->reset_time)) {
+        if (granulate_ctx->grain_w != granulate_ctx->set_grain_w || granulate_ctx->grain_h != granulate_ctx->set_grain_h || (granulate_ctx->static_time && !(granulate_ctx->frame_count % granulate_ctx->static_time))) {
             set_pos(granulate_ctx, width, height);
             granulate_pos(granulate_ctx, out, granulate_ctx->fbuffer, width, height);
         }
@@ -608,15 +594,13 @@ static av_cold void uninit(AVFilterContext *ctx)
     unsigned i;
     GranulateContext *granulate_ctx = ctx->priv;
 
-    if (granulate_ctx->fbuffer) {
+    if (granulate_ctx->n_grains) {
         for (i = 0; i < granulate_ctx->buffer_size; i++)
             av_frame_free(&granulate_ctx->fbuffer[i]);
+        av_freep(&granulate_ctx->fbuffer);
+        av_freep(&granulate_ctx->grain_pos);
     }
 
-    if (granulate_ctx->n_grains)
-        av_freep(&granulate_ctx->grain_pos);
-
-    av_freep(&granulate_ctx->fbuffer);
     av_freep(&granulate_ctx->lfg);
 }
 
