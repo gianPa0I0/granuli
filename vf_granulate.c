@@ -101,7 +101,7 @@ typedef struct GranulateContext {
 
 static const AVOption granulate_options[] = {
     {"n_grains", "number of grains per frame", OFFSET(n_grains), AV_OPT_TYPE_UINT, {.i64=1}, 0, UINT_MAX, FLAGS},
-    {"buffer", "set the size of the buffer", OFFSET(buffer_size), AV_OPT_TYPE_UINT, {.i64=1}, 1, 8192, FLAGS},
+    {"buffer", "set the size of the buffer", OFFSET(buffer_size), AV_OPT_TYPE_UINT, {.i64=8}, 1, 8192, FLAGS},
     {"duration", "set the duration in frames of grains", OFFSET(duration), AV_OPT_TYPE_UINT, {.i64=1}, 1, UINT_MAX, FLAGS | R},
     {"jitter", "set the amount of jitter applied to grain duration", OFFSET(jitter), AV_OPT_TYPE_UINT, {.i64=0}, 0, 9, FLAGS | R},
     {"mode", "set mode", OFFSET(mode), AV_OPT_TYPE_INT, {.i64=MODE_PIXELS}, MODE_PIXELS, MODE_DITHER, FLAGS | R},
@@ -410,7 +410,7 @@ static void granulate_rand(const GranulateContext *ctx, AVFrame *dst, AVFrame **
     unsigned g_src = 0;
 
     for (unsigned grain_count = 0; grain_count < n_grains; grain_count++) {
-        g_src = ctx->buffer_full ? (ctx->grain_pos[grain_count].time_offset + ctx->frame_count) % ctx->buffer_size : ctx->frame_count - ctx->grain_pos[grain_count].time_offset;
+        g_src = (ctx->buffer_index + ctx->buffer_size - ctx->grain_pos[grain_count].time_offset) % ctx->buffer_size;
         src_f = src[g_src];
 
         int sx = av_lfg_get(ctx->lfg) % (width - grain_w + 1);
@@ -433,7 +433,7 @@ static void granulate_pos(const GranulateContext *ctx, AVFrame *dst, AVFrame **s
     unsigned g_src = 0;
 
     for (unsigned grain_count = 0; grain_count < n_grains; grain_count++) {
-        g_src = ctx->buffer_full ? (ctx->grain_pos[grain_count].time_offset + ctx->frame_count) % ctx->buffer_size : ctx->frame_count - ctx->grain_pos[grain_count].time_offset;
+        g_src = (ctx->buffer_index + ctx->buffer_size - ctx->grain_pos[grain_count].time_offset) % ctx->buffer_size;
         src_f = src[g_src];
 
         ctx->copy_grain_fn(dst, src_f, grain_pos[grain_count].g_pos_x + grain_pos[grain_count].zoom_offset_w, grain_pos[grain_count].g_pos_y + grain_pos[grain_count].zoom_offset_h, grain_pos[grain_count].pos_x, grain_pos[grain_count].pos_y, grain_w, grain_h, ctx->mode, ctx->ghosting, ctx->zoom, ctx->log2_chroma_h, ctx->log2_chroma_w, ctx->lfg);
