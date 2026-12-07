@@ -20,7 +20,7 @@ Nella root di ffmpeg, mandare comando "./configure" e poi "make".
 
 `n_grains` : numero di grani per frame [UINT 0 - UINT_MAX] [default 1]
 
-`buffer` : numero di frame archiviati nel buffer fifo [UINT 1 - 8192] [default 1]
+`buffer` : numero di frame archiviati nel buffer fifo [UINT 1 - 8192] [default 8]
 
 `duration` : durata, in frame, dei grani [UINT 0 - UINT_MAX] [default 1]
 
@@ -86,7 +86,7 @@ Go back to ffmpeg root and send command "./configure" and then "make".
 
 `n_grains` : number of grains per frame [UINT 0 - UINT_MAX] [default 1]
 
-`buffer` : fifo - number of frames archived [UINT 1 - 8192] [default 1]
+`buffer` : fifo - number of frames archived [UINT 1 - 8192] [default 8]
 
 `duration` : set the duration, in frames, of grains [UINT 0 - UINT_MAX] default [1]
 
