@@ -410,20 +410,9 @@ static void granulate_rand(const GranulateContext *ctx, AVFrame *dst, AVFrame **
     unsigned g_src = 0;
 
     for (unsigned grain_count = 0; grain_count < n_grains; grain_count++) {
-        if (!ctx->grain_pos[grain_count].time_set) {
-            if (ctx->buffer_full) {
-                g_src = av_lfg_get(ctx->lfg) % ctx->buffer_size;
-                src_f = src[g_src];
-            }
-            else {
-                g_src = av_lfg_get(ctx->lfg) % (ctx->buffer_index + 1);
-                src_f = src[g_src];
-            }
-        }
-        else {
-            g_src = (ctx->grain_pos[grain_count].time_offset + ctx->frame_count) % ctx->buffer_size;
-            src_f = src[g_src];
-        }
+        g_src = ctx->buffer_full ? (ctx->grain_pos[grain_count].time_offset + ctx->frame_count) % ctx->buffer_size : ctx->frame_count - ctx->grain_pos[grain_count].time_offset;
+        src_f = src[g_src];
+
         int sx = av_lfg_get(ctx->lfg) % (width - grain_w + 1);
         int sy = av_lfg_get(ctx->lfg) % (height - grain_h + 1);
         int dx = av_lfg_get(ctx->lfg) % (width - grain_w + 1);
@@ -444,20 +433,9 @@ static void granulate_pos(const GranulateContext *ctx, AVFrame *dst, AVFrame **s
     unsigned g_src = 0;
 
     for (unsigned grain_count = 0; grain_count < n_grains; grain_count++) {
-        if (!ctx->grain_pos[grain_count].time_set) {
-            if (ctx->buffer_full) {
-                g_src = av_lfg_get(ctx->lfg) % ctx->buffer_size;
-                src_f = src[g_src];
-            }
-            else {
-                g_src = av_lfg_get(ctx->lfg) % (ctx->buffer_index + 1);
-                src_f = src[g_src];
-            }
-        }
-        else {
-            g_src = (ctx->grain_pos[grain_count].time_offset + ctx->frame_count) % ctx->buffer_size;
-            src_f = src[g_src];
-        }
+        g_src = ctx->buffer_full ? (ctx->grain_pos[grain_count].time_offset + ctx->frame_count) % ctx->buffer_size : ctx->frame_count - ctx->grain_pos[grain_count].time_offset;
+        src_f = src[g_src];
+
         ctx->copy_grain_fn(dst, src_f, grain_pos[grain_count].g_pos_x + grain_pos[grain_count].zoom_offset_w, grain_pos[grain_count].g_pos_y + grain_pos[grain_count].zoom_offset_h, grain_pos[grain_count].pos_x, grain_pos[grain_count].pos_y, grain_w, grain_h, ctx->mode, ctx->ghosting, ctx->zoom, ctx->log2_chroma_h, ctx->log2_chroma_w, ctx->lfg);
     }
 }
@@ -482,7 +460,10 @@ static void set_pos(GranulateContext *ctx, int width, int height)
 static void set_time(GranulateContext *ctx, unsigned grain_count)
 {
     GrainPos *grain_pos = ctx->grain_pos;
-    grain_pos[grain_count].time_offset = 1 + (av_lfg_get(ctx->lfg) % (ctx->buffer_size - 1));
+    if (ctx->buffer_full)
+        grain_pos[grain_count].time_offset = (av_lfg_get(ctx->lfg) % (ctx->buffer_size));
+    else
+        grain_pos[grain_count].time_offset = (av_lfg_get(ctx->lfg) % (ctx->buffer_index + 1));
     grain_pos[grain_count].time_set = ctx->duration;
     grain_pos[grain_count].time_count = 0;
 }
@@ -495,7 +476,7 @@ static void set_zoom(GranulateContext *ctx, unsigned grain_count)
     ctx->zoom_set = ctx->zoom;
 }
 
-static unsigned jitter(const GranulateContext *ctx)
+static int jitter(const GranulateContext *ctx)
 {
     if (ctx->jitter && !(av_lfg_get(ctx->lfg) & (jitter_amount[ctx->jitter])))
         return 1;
@@ -552,11 +533,9 @@ static int filter_frame(AVFilterLink *inlink, AVFrame *in)
     if (ret < 0)
         goto fail;
 
-    if (granulate_ctx->buffer_size > 1 && granulate_ctx->buffer_full) {
-        for (unsigned grain_count = 0; grain_count < granulate_ctx->n_grains; grain_count++) {
-            if (++granulate_ctx->grain_pos[grain_count].time_count >= granulate_ctx->grain_pos[grain_count].time_set || jitter(granulate_ctx))
-                set_time(granulate_ctx, grain_count);
-        }
+    for (unsigned grain_count = 0; grain_count < granulate_ctx->n_grains; grain_count++) {
+        if (++granulate_ctx->grain_pos[grain_count].time_count >= granulate_ctx->grain_pos[grain_count].time_set || jitter(granulate_ctx))
+            set_time(granulate_ctx, grain_count);
     }
 
     if (granulate_ctx->static_grains) {
