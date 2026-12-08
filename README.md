@@ -45,11 +45,9 @@ Nella root di ffmpeg, mandare comando "./configure" e poi "make".
 
 `zoom` : zoom sul grano [UINT 1 - 256] [default 1]
 
-`zoom_time` : numero di frame per i quali l'offset sul grano zoomato rimane fisso [UINT 0 - UINT_MAX] [default 0]
+`zoom_time` : numero di frame per i quali l'offset dei grani zoomati rimane fisso [UINT 0 - UINT_MAX] [default 0]
 
-`static_grains` : toggle per fissare ogni grano a delle coordinate specifiche [UINT 0 - 1] [default 0]
-
-`static_time` : numero di frame prima del reset delle coordinate fisse [UINT 0 - UINT_MAX] [default 0]
+`static_time` : numero di frame prima del reset delle coordinate dei grain [UINT 0 - UINT_MAX] [default 0]
 
 `seed` : seed per AVlfg, quando -1 casuale [INT64 -1 - UINT32_MAX] [default -1]
 
@@ -111,11 +109,9 @@ Go back to ffmpeg root and send command "./configure" and then "make".
 
 `zoom` : in-grain-zoom [UINT 1 - 256] [default 1]
 
-`zoom_time` : number of frames before the zoom offset is reset [UINT 0 - UINT_MAX] [default 0]
+`zoom_time` : number of frames before zoom offsets are reset [UINT 0 - UINT_MAX] [default 0]
 
-`static_grains` : toggle to fix each grain to specific coordinates [UINT 0 - 1] [default 0]
-
-`static_time` : number of frames before the fixed grain position is reset [UINT 0 - UINT_MAX] [default 0]
+`static_time` : number of frames before grain positions are reset [UINT 0 - UINT_MAX] [default 0]
 
 `seed` : set seed for AVlfg, random when -1 [INT64 -1 - UINT32_MAX] [default -1]
 
