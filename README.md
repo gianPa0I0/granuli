@@ -90,7 +90,7 @@ Go back to ffmpeg root and send command "./configure" and then "make".
 
 `duration` : set the duration, in frames, of grains [UINT 0 - UINT_MAX] default [1]
 
-`grain_rate` : Set the number of frames for which a grain keeps the same position in the buffer. This effectively sets the frame rate of the grains [UINT 1 - 8192] [default 1]
+`grain_rate` : set the number of frames for which a grain keeps the same position in the buffer. This effectively sets the frame rate of the grains [UINT 1 - 8192] [default 1]
 
 `jitter` : set the amount of jitter applied to grain duration (applied only to grains of duration > 1) [UINT 0 - 9] [default 0]
 
