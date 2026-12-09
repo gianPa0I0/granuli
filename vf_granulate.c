@@ -65,7 +65,7 @@ typedef void (*copy_grain)(AVFrame *dst, const AVFrame *src, int sx, int sy, int
 typedef struct GrainPos {
     int pos_x, pos_y;
     int g_pos_x, g_pos_y;
-    unsigned int time_offset, time_set, time_count;
+    unsigned int time_offset, time_set, time_count, time_acc;
     int zoom_offset_w, zoom_offset_h;
 } GrainPos;
 
@@ -78,6 +78,7 @@ typedef struct GranulateContext {
     unsigned int n_grains;
     unsigned int buffer_size, buffer_index;
     unsigned int buffer_full;
+    unsigned int grain_rate;
     unsigned int duration;
     unsigned int jitter;
     filter_mode mode;
@@ -99,9 +100,10 @@ typedef struct GranulateContext {
 #define R AV_OPT_FLAG_RUNTIME_PARAM
 
 static const AVOption granulate_options[] = {
-    {"n_grains", "number of grains per frame", OFFSET(n_grains), AV_OPT_TYPE_UINT, {.i64=1}, 0, UINT_MAX, FLAGS},
+    {"n_grains", "number of grains per frame", OFFSET(n_grains), AV_OPT_TYPE_UINT, {.i64=1}, 0, 1 << 24, FLAGS},
     {"buffer", "set the size of the buffer", OFFSET(buffer_size), AV_OPT_TYPE_UINT, {.i64=8}, 1, 8192, FLAGS},
     {"duration", "set the duration in frames of grains", OFFSET(duration), AV_OPT_TYPE_UINT, {.i64=1}, 1, UINT_MAX, FLAGS | R},
+    {"grain_rate", "set number of frames for which a grain keeps the same position in the buffer", OFFSET(grain_rate), AV_OPT_TYPE_UINT, {.i64=1}, 1, 8192, FLAGS | R},
     {"jitter", "set the amount of jitter applied to grain duration", OFFSET(jitter), AV_OPT_TYPE_UINT, {.i64=0}, 0, 9, FLAGS | R},
     {"mode", "set granulation mode", OFFSET(mode), AV_OPT_TYPE_INT, {.i64=MODE_PIXELS}, MODE_PIXELS, MODE_DITHER, FLAGS | R},
     {"ghosting", "select type of ghosting", OFFSET(ghosting), AV_OPT_TYPE_INT, {.i64=NO_GHOSTING}, NO_GHOSTING, CHROMA_GHOSTING, FLAGS | R},
@@ -415,6 +417,14 @@ static void granulate(const GranulateContext *ctx, AVFrame *dst, AVFrame **src, 
     }
 }
 
+static void grain_step(GranulateContext *ctx, unsigned grain_count)
+{
+    if (++ctx->grain_pos[grain_count].time_acc < ctx->grain_rate)
+        ctx->grain_pos[grain_count].time_offset++;
+    else
+        ctx->grain_pos[grain_count].time_acc = 0;
+}
+
 static void set_pos(GranulateContext *ctx, int width, int height)
 {
     int grain_w = ctx->grain_w;
@@ -441,6 +451,7 @@ static void set_time(GranulateContext *ctx, unsigned grain_count)
         grain_pos[grain_count].time_offset = (av_lfg_get(ctx->lfg) % (ctx->buffer_index + 1));
     grain_pos[grain_count].time_set = ctx->duration;
     grain_pos[grain_count].time_count = 0;
+    grain_pos[grain_count].time_acc = 0;
 }
 
 static void set_zoom(GranulateContext *ctx, unsigned grain_count)
@@ -509,6 +520,7 @@ static int filter_frame(AVFilterLink *inlink, AVFrame *in)
         goto fail;
 
     for (unsigned grain_count = 0; grain_count < granulate_ctx->n_grains; grain_count++) {
+        grain_step(granulate_ctx, grain_count);
         if (!granulate_ctx->grain_pos[grain_count].time_set || ++granulate_ctx->grain_pos[grain_count].time_count >= granulate_ctx->duration || jitter(granulate_ctx))
             set_time(granulate_ctx, grain_count);
     }

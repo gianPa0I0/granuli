@@ -18,11 +18,13 @@ Nella root di ffmpeg, mandare comando "./configure" e poi "make".
 
 ## Parametri e utilizzo
 
-`n_grains` : numero di grani per frame [UINT 0 - UINT_MAX] [default 1]
+`n_grains` : numero di grani per frame [UINT 0 - 2^24] [default 1]
 
 `buffer` : numero di frame archiviati nel buffer fifo [UINT 1 - 8192] [default 8]
 
 `duration` : durata, in frame, dei grani [UINT 0 - UINT_MAX] [default 1]
+
+`grain_rate` : numero di frame per i quali un grano mantiene la stessa posizione nel buffer [UINT 1 - 8192] [default 1]
 
 `jitter` : quantità di jitter applicato alla durata dei grani (solo per grani di durata maggiore di 1) [UINT 0 - 9] [default 0]
 
@@ -82,11 +84,13 @@ Go back to ffmpeg root and send command "./configure" and then "make".
 
 ## Parameters and usage
 
-`n_grains` : number of grains per frame [UINT 0 - UINT_MAX] [default 1]
+`n_grains` : number of grains per frame [UINT 0 - 2^24] [default 1]
 
 `buffer` : fifo - number of frames archived [UINT 1 - 8192] [default 8]
 
 `duration` : set the duration, in frames, of grains [UINT 0 - UINT_MAX] default [1]
+
+`grain_rate` : Set the number of frames for which a grain keeps the same position in the buffer. This effectively sets the frame rate of the grains [UINT 1 - 8192] [default 1]
 
 `jitter` : set the amount of jitter applied to grain duration (applied only to grains of duration > 1) [UINT 0 - 9] [default 0]
 
