@@ -76,8 +76,8 @@ typedef struct GranulateContext {
     copy_grain copy_grain_fn;
     AVFrame **fbuffer;
     unsigned int n_grains;
-    unsigned int buffer_size, buffer_index;
-    unsigned int buffer_full;
+    unsigned int buffer_size, buffer_index, buffer_full;
+    unsigned int feedback;
     unsigned int grain_rate;
     unsigned int duration;
     unsigned int jitter;
@@ -102,6 +102,7 @@ typedef struct GranulateContext {
 static const AVOption granulate_options[] = {
     {"n_grains", "number of grains per frame", OFFSET(n_grains), AV_OPT_TYPE_UINT, {.i64=1}, 0, 1 << 24, FLAGS},
     {"buffer", "set the size of the buffer", OFFSET(buffer_size), AV_OPT_TYPE_UINT, {.i64=8}, 1, 8192, FLAGS},
+    {"feedback", "feedback granulation effect in the buffer", OFFSET(feedback), AV_OPT_TYPE_UINT, {.i64=0}, 0, 1, FLAGS | R},
     {"duration", "set the duration in frames of grains", OFFSET(duration), AV_OPT_TYPE_UINT, {.i64=1}, 1, UINT_MAX, FLAGS | R},
     {"grain_rate", "set number of frames for which a grain keeps the same position in the buffer", OFFSET(grain_rate), AV_OPT_TYPE_UINT, {.i64=1}, 1, 8192, FLAGS | R},
     {"jitter", "set the amount of jitter applied to grain duration", OFFSET(jitter), AV_OPT_TYPE_UINT, {.i64=0}, 0, 9, FLAGS | R},
@@ -525,12 +526,14 @@ static int filter_frame(AVFilterLink *inlink, AVFrame *in)
             set_time(granulate_ctx, grain_count);
     }
 
-    if (granulate_ctx->grain_w != granulate_ctx->set_grain_w || granulate_ctx->grain_h != granulate_ctx->set_grain_h || (granulate_ctx->static_time && !(granulate_ctx->frame_count % granulate_ctx->static_time))) {
+    if (granulate_ctx->grain_w != granulate_ctx->set_grain_w || granulate_ctx->grain_h != granulate_ctx->set_grain_h || (granulate_ctx->static_time && !(granulate_ctx->frame_count % granulate_ctx->static_time)))
         set_pos(granulate_ctx, width, height);
-        granulate(granulate_ctx, out, granulate_ctx->fbuffer, width, height);
-    }
-    else {
-        granulate(granulate_ctx, out, granulate_ctx->fbuffer, width, height);
+    granulate(granulate_ctx, out, granulate_ctx->fbuffer, width, height);
+
+    if (granulate_ctx->feedback) {
+        ret = av_frame_copy(buf, out);
+        if (ret < 0)
+            goto fail;
     }
 
     granulate_ctx->buffer_index = (granulate_ctx->buffer_index + 1) % granulate_ctx->buffer_size;
