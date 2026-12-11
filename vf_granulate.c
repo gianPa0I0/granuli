@@ -1,6 +1,5 @@
-/*
- * Copyright (c) 2026 Gian Paolo Gigante
- */
+// Copyright (c) 2026 Gian Paolo Gigante
+// License: LGPL-2.1-or-later
 
 #include "avfilter.h"
 #include "libavutil/error.h"
