@@ -41,6 +41,8 @@ Nella root di ffmpeg, mandare comando "./configure" e poi "make".
     1 = luma ghosting : solo componente luma usata per granulare  
     2 = chroma ghosting : solo componente chroma usata per granulare 
 
+`pos_lock` : blocca la posizione dei grani alla posizione nel frame del buffer di origine [UINT 0 - 1] [default 0]
+
 `grain_w` : larghezza in pixel di ogni grano [UINT 0 - 8192] [default 0]
 
 `grain_h` : altezza in pixel di ogni grano  [UINT 0 - 8192] [default 0]  
@@ -62,7 +64,7 @@ Per usare il filtro:
 Per usare il filtro con Output diretto in riproduzione:  
 ./ffmpeg -stream_loop -1 -re -i "path file di input" -vf "granulate=parameter1=x:parameter2=y..." -f matroska - | (programma di gestione output es. cvlc) -  
 I seguenti parametri sono modulabili runtime:  
-`feedback` `duration` `grain_rate` `jitter` `mode` `ghosting` `grain_w` `grain_h` `zoom` `zoom_time` `static_time`  
+`feedback` `duration` `grain_rate` `jitter` `mode` `ghosting` `pos_lock` `grain_w` `grain_h` `zoom` `zoom_time` `static_time`  
 Per modifica runtime premere `c` sull'interfaccia ffmpeg e scrivere:  
 `granulate (time to wait "-1" for ASAP) "param" "value"` Premere invio
 
@@ -109,6 +111,8 @@ Go back to ffmpeg root and send command "./configure" and then "make".
     1 = luma ghosting : only luma granulation  
     2 = chroma ghosting : only chroma granulation  
 
+`pos_lock` : locks the position of the grains to the relative position in the source buffered frame [UINT 0 - 1] [default 0]
+
 `grain_w` : width of each grains in pixels [UINT 0 - 8192] [default 0]
 
 `grain_h` : height of each grain in pixels [UINT 0 - 8192] [default 0]  
@@ -130,6 +134,6 @@ Filter usage:
 For live direct Output:  
 ./ffmpeg -stream_loop -1 -re -i "video path" -vf "granulate=parameter1=x:parameter2=y..." -f matroska - | (program to handle output es. cvlc) -  
 The following parameters can be modulated runtime  
-`feedback` `duration` `grain_rate` `jitter` `mode` `ghosting` `grain_w` `grain_h` `zoom` `zoom_time` `static_time`  
+`feedback` `duration` `grain_rate` `jitter` `mode` `ghosting` `pos_lock` `grain_w` `grain_h` `zoom` `zoom_time` `static_time`  
 To modulate a parameter runtime, press `c` on the ffmpeg interface and write:  
 `granulate (time to wait "-1" for ASAP) "param" "value"`  Press enter

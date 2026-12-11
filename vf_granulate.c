@@ -62,6 +62,7 @@ typedef struct GranulateContext {
     ghosting_mode ghosting;
     int grain_w, grain_h;
     unsigned int fullscreen;
+    unsigned int pos_lock;
     int set_grain_w, set_grain_h;
     unsigned int zoom, zoom_set, zoom_time;
     int zoom_range_w, zoom_range_h;
@@ -85,6 +86,7 @@ static const AVOption granulate_options[] = {
     {"jitter", "set the amount of jitter applied to grain duration", OFFSET(jitter), AV_OPT_TYPE_UINT, {.i64=0}, 0, 9, FLAGS | R},
     {"mode", "set granulation mode", OFFSET(mode), AV_OPT_TYPE_INT, {.i64=MODE_PIXELS}, MODE_PIXELS, MODE_DITHER, FLAGS | R},
     {"ghosting", "select type of ghosting", OFFSET(ghosting), AV_OPT_TYPE_INT, {.i64=NO_GHOSTING}, NO_GHOSTING, CHROMA_GHOSTING, FLAGS | R},
+    {"pos_lock", "lock position of grains to the origin position in the buffered frame", OFFSET(pos_lock), AV_OPT_TYPE_UINT, {.i64=0}, 0, 1, FLAGS | R},
     {"grain_w", "set the width of each grain in px", OFFSET(grain_w), AV_OPT_TYPE_UINT, {.i64=0}, 0, 8192, FLAGS | R},
     {"grain_h", "set the height of each grain in px", OFFSET(grain_h), AV_OPT_TYPE_UINT, {.i64=0}, 0, 8192, FLAGS | R},
     {"zoom", "set zoom amount", OFFSET(zoom), AV_OPT_TYPE_UINT, {.i64=1}, 1, 256, FLAGS | R},
@@ -413,8 +415,14 @@ static void set_pos(GranulateContext *ctx, int width, int height)
     for (unsigned grain_count = 0; grain_count < n_grains; grain_count++) {
         grain_pos[grain_count].g_pos_x = av_lfg_get(ctx->lfg) % (width - grain_w + 1);
         grain_pos[grain_count].g_pos_y = av_lfg_get(ctx->lfg) % (height - grain_h + 1);
-        grain_pos[grain_count].pos_x = av_lfg_get(ctx->lfg) % (width - grain_w + 1);
-        grain_pos[grain_count].pos_y = av_lfg_get(ctx->lfg) % (height - grain_h + 1);
+        if (!ctx->pos_lock) {
+            grain_pos[grain_count].pos_x = av_lfg_get(ctx->lfg) % (width - grain_w + 1);
+            grain_pos[grain_count].pos_y = av_lfg_get(ctx->lfg) % (height - grain_h + 1);
+        }
+        else {
+            grain_pos[grain_count].pos_x = grain_pos[grain_count].g_pos_x;
+            grain_pos[grain_count].pos_y = grain_pos[grain_count].g_pos_y;
+        }
     }
     ctx->set_grain_w = ctx->grain_w;
     ctx->set_grain_h = ctx->grain_h;
