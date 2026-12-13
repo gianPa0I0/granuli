@@ -19,7 +19,9 @@ Go back to ffmpeg root and send command "./configure" and then "make".
 
 ## Parameters and usage
 
-`n_grains` : Set the number of grains per frame [UINT 0 - 2^24] [default 1]
+`n_grains` : Set the number of grains per frame [UINT 0 - 2^24] [default 1]. Set to 0 at initialization to pass frames through unchanged.  
+When changed at runtime, if the new value is bigger than the one given at initialization, n_grains is reduced to the initialization value. This is also true for value 0 at initialization.  
+When lowered at runtime, the left-out grains will simply be not drawn. Their properties will still be evaluated every cycle.
 
 `buffer` : Set the size of the buffer of frames (FIFO)(Includes current frame) [UINT 1 - 2^12] [default 8]  
 A large buffer requires a lot of memory.  
@@ -31,7 +33,7 @@ If deactivated the buffer will, after a complete cycle, be clean of fed back fra
 
 `duration` : Set the maximum number of output frames before each grain chooses a new starting frame from the buffer [UINT 0 - UINT_MAX] default [1]  
 This timer is independent of the grain's spatial position  
-During the buffer warm-up, each new selection starts from a frame already in the buffer. The first selection starts from the first input frame. With the default @code{grain_rate=1}, all grains will be generated from the current input frame until the next re-positioning.
+During the buffer warm-up, each new selection starts from a frame already in the buffer. The first selection starts from the first input frame. With the default @code{grain_rate=1} all grains are generated from the current input frame until the next re-positioning.
 
 `grain_rate` : Set the number of frames for which a grain holds the same position in the buffer [UINT 1 - 2^12] [default 1]  
 A new source selection can cut the hold short.  
@@ -63,7 +65,7 @@ A held slot can change contents if the input overwrites it.
 `static_time` : Set how often, in frames, zoom offsets are reset [UINT 0 - UINT_MAX] [default 0]  
 Resets occur at multiples of this value in the filter's frame count, starting from zero. A change to the effective grain size also resets the positions.
 
-`seed` : Set the seed for the internal AVlfg - If -1, the seed will be generated randomly [INT64 -1 - UINT32_MAX] [default -1]
+`seed` : Set the seed for the internal AVlfg - If -1, the seed is generated randomly [INT64 -1 - UINT32_MAX] [default -1]
 
 ## Commands
 
@@ -71,8 +73,8 @@ Filter usage:
 ./ffmpeg -i "video path" -vf "granulate=parameter1=x:parameter2=y..." "output path"  
 For live direct Output:  
 ./ffmpeg -stream_loop -1 -re -i "video path" -vf "granulate=parameter1=x:parameter2=y..." -f matroska - | (program to handle output es. cvlc) -  
-The following parameters can be modulated runtime  
-`feedback` `duration` `grain_rate` `jitter` `mode` `ghosting` `pos_lock` `grain_w` `grain_h` `zoom` `zoom_time` `static_time`  
+The following parameters can be modulated at runtime  
+`n_grains` `feedback` `duration` `grain_rate` `jitter` `mode` `ghosting` `pos_lock` `grain_w` `grain_h` `zoom` `zoom_time` `static_time`  
 To modulate a parameter runtime, press `c` on the ffmpeg interface and write:  
 `granulate (time to wait "-1" for ASAP) "param" "value"`  Press enter
 
@@ -142,7 +144,6 @@ Per usare il filtro:
 Per usare il filtro con Output diretto in riproduzione:  
 ./ffmpeg -stream_loop -1 -re -i "path file di input" -vf "granulate=parameter1=x:parameter2=y..." -f matroska - | (programma di gestione output es. cvlc) -  
 I seguenti parametri sono modulabili runtime:  
-`feedback` `duration` `grain_rate` `jitter` `mode` `ghosting` `pos_lock` `grain_w` `grain_h` `zoom` `zoom_time` `static_time`  
+`n_grains` `feedback` `duration` `grain_rate` `jitter` `mode` `ghosting` `pos_lock` `grain_w` `grain_h` `zoom` `zoom_time` `static_time`  
 Per modifica runtime premere `c` sull'interfaccia ffmpeg e scrivere:  
 `granulate (time to wait "-1" for ASAP) "param" "value"` Premere invio
-

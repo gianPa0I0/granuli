@@ -52,7 +52,7 @@ typedef struct GranulateContext {
     uint8_t log2_chroma_h, log2_chroma_w;
     copy_grain copy_grain_fn;
     AVFrame **fbuffer;
-    unsigned int n_grains;
+    unsigned int n_grains, max_grains;
     unsigned int buffer_size, buffer_index, buffer_full;
     unsigned int feedback;
     unsigned int grain_rate;
@@ -78,7 +78,7 @@ typedef struct GranulateContext {
 #define R AV_OPT_FLAG_RUNTIME_PARAM
 
 static const AVOption granulate_options[] = {
-    {"n_grains", "number of grains per frame", OFFSET(n_grains), AV_OPT_TYPE_UINT, {.i64=1}, 0, 1 << 24, FLAGS},
+    {"n_grains", "number of grains per frame", OFFSET(n_grains), AV_OPT_TYPE_UINT, {.i64=1}, 0, 1 << 24, FLAGS | R},
     {"buffer", "set the size of the buffer", OFFSET(buffer_size), AV_OPT_TYPE_UINT, {.i64=8}, 1, 1 << 12, FLAGS},
     {"feedback", "feedback granulation effect in the buffer", OFFSET(feedback), AV_OPT_TYPE_UINT, {.i64=0}, 0, 1, FLAGS | R},
     {"duration", "set the duration in frames of grains", OFFSET(duration), AV_OPT_TYPE_UINT, {.i64=1}, 1, UINT_MAX, FLAGS | R},
@@ -135,6 +135,7 @@ static av_cold int init(AVFilterContext *ctx)
     granulate_ctx->set_grain_h = 0;
     granulate_ctx->fullscreen = 1;
     granulate_ctx->buffer_full = 0;
+    granulate_ctx->max_grains = granulate_ctx->n_grains;
 
     return 0;
 }
@@ -168,7 +169,7 @@ static int config_props(AVFilterLink *inlink)
     GranulateContext *granulate_ctx = ctx->priv;
     const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(inlink->format);
 
-    if (!granulate_ctx->n_grains)
+    if (!granulate_ctx->max_grains)
         goto end_config;
 
     granulate_ctx->log2_chroma_h = desc->log2_chroma_h;
@@ -411,10 +412,9 @@ static void set_pos(GranulateContext *ctx, int width, int height)
 {
     int grain_w = ctx->grain_w;
     int grain_h = ctx->grain_h;
-    unsigned n_grains = ctx->n_grains;
+    unsigned max_grains = ctx->max_grains;
     GrainPos *grain_pos = ctx->grain_pos;
-
-    for (unsigned grain_count = 0; grain_count < n_grains; grain_count++) {
+    for (unsigned grain_count = 0; grain_count < max_grains; grain_count++) {
         grain_pos[grain_count].g_pos_x = av_lfg_get(ctx->lfg) % (width - grain_w + 1);
         grain_pos[grain_count].g_pos_y = av_lfg_get(ctx->lfg) % (height - grain_h + 1);
         if (!ctx->pos_lock) {
@@ -466,7 +466,9 @@ static int filter_frame(AVFilterLink *inlink, AVFrame *in)
     AVFrame *out = NULL;
     int ret;
 
-    if (granulate_ctx->n_grains) {
+    if (granulate_ctx->n_grains > granulate_ctx->max_grains)
+        granulate_ctx->n_grains = granulate_ctx->max_grains;
+    if (granulate_ctx->max_grains) {
         ret = ff_inlink_make_frame_writable(inlink, &in);
         if (ret < 0)
             goto fail;
@@ -497,7 +499,7 @@ static int filter_frame(AVFilterLink *inlink, AVFrame *in)
 
     const int general_zoom_redraw = (granulate_ctx->zoom_set != granulate_ctx->zoom || (granulate_ctx->zoom_time) && !(granulate_ctx->frame_count % granulate_ctx->zoom_time));
 
-    for (unsigned grain_count = 0; grain_count < granulate_ctx->n_grains; grain_count++) {
+    for (unsigned grain_count = 0; grain_count < granulate_ctx->max_grains; grain_count++) {
         if (general_zoom_redraw || granulate_ctx->grain_pos[grain_count].zoom_offset_w >= granulate_ctx->zoom_range_w || granulate_ctx->grain_pos[grain_count].zoom_offset_h >= granulate_ctx->zoom_range_h)
             set_zoom(granulate_ctx, grain_count);
     }
@@ -507,7 +509,7 @@ static int filter_frame(AVFilterLink *inlink, AVFrame *in)
     if (ret < 0)
         goto fail;
 
-    for (unsigned grain_count = 0; grain_count < granulate_ctx->n_grains; grain_count++) {
+    for (unsigned grain_count = 0; grain_count < granulate_ctx->max_grains; grain_count++) {
         grain_step(granulate_ctx, grain_count);
         if (!granulate_ctx->grain_pos[grain_count].time_set || ++granulate_ctx->grain_pos[grain_count].time_count >= granulate_ctx->duration || jitter(granulate_ctx))
             set_time(granulate_ctx, grain_count);
@@ -517,7 +519,7 @@ static int filter_frame(AVFilterLink *inlink, AVFrame *in)
         set_pos(granulate_ctx, width, height);
     granulate(granulate_ctx, out, granulate_ctx->fbuffer, width, height);
 
-    if (granulate_ctx->feedback) {
+    if (granulate_ctx->feedback && granulate_ctx->n_grains) {
         ret = av_frame_copy(buf, out);
         if (ret < 0)
             goto fail;
