@@ -60,9 +60,9 @@ typedef struct GranulateContext {
     unsigned int jitter;
     filter_mode mode;
     ghosting_mode ghosting;
+    unsigned int pos_lock;
     int grain_w, grain_h;
     unsigned int fullscreen;
-    unsigned int pos_lock;
     int set_grain_w, set_grain_h;
     unsigned int zoom, zoom_set, zoom_time;
     int zoom_range_w, zoom_range_h;
@@ -79,17 +79,17 @@ typedef struct GranulateContext {
 
 static const AVOption granulate_options[] = {
     {"n_grains", "number of grains per frame", OFFSET(n_grains), AV_OPT_TYPE_UINT, {.i64=1}, 0, 1 << 24, FLAGS},
-    {"buffer", "set the size of the buffer", OFFSET(buffer_size), AV_OPT_TYPE_UINT, {.i64=8}, 1, 8192, FLAGS},
+    {"buffer", "set the size of the buffer", OFFSET(buffer_size), AV_OPT_TYPE_UINT, {.i64=8}, 1, 1 << 12, FLAGS},
     {"feedback", "feedback granulation effect in the buffer", OFFSET(feedback), AV_OPT_TYPE_UINT, {.i64=0}, 0, 1, FLAGS | R},
     {"duration", "set the duration in frames of grains", OFFSET(duration), AV_OPT_TYPE_UINT, {.i64=1}, 1, UINT_MAX, FLAGS | R},
-    {"grain_rate", "set number of frames for which a grain keeps the same position in the buffer", OFFSET(grain_rate), AV_OPT_TYPE_UINT, {.i64=1}, 1, 8192, FLAGS | R},
+    {"grain_rate", "set number of frames for which a grain keeps the same position in the buffer", OFFSET(grain_rate), AV_OPT_TYPE_UINT, {.i64=1}, 1, 1 << 12, FLAGS | R},
     {"jitter", "set the amount of jitter applied to grain duration", OFFSET(jitter), AV_OPT_TYPE_UINT, {.i64=0}, 0, 9, FLAGS | R},
     {"mode", "set granulation mode", OFFSET(mode), AV_OPT_TYPE_INT, {.i64=MODE_PIXELS}, MODE_PIXELS, MODE_DITHER, FLAGS | R},
     {"ghosting", "select type of ghosting", OFFSET(ghosting), AV_OPT_TYPE_INT, {.i64=NO_GHOSTING}, NO_GHOSTING, CHROMA_GHOSTING, FLAGS | R},
     {"pos_lock", "lock position of grains to the origin position in the buffered frame", OFFSET(pos_lock), AV_OPT_TYPE_UINT, {.i64=0}, 0, 1, FLAGS | R},
-    {"grain_w", "set the width of each grain in px", OFFSET(grain_w), AV_OPT_TYPE_UINT, {.i64=0}, 0, 8192, FLAGS | R},
-    {"grain_h", "set the height of each grain in px", OFFSET(grain_h), AV_OPT_TYPE_UINT, {.i64=0}, 0, 8192, FLAGS | R},
-    {"zoom", "set zoom amount", OFFSET(zoom), AV_OPT_TYPE_UINT, {.i64=1}, 1, 256, FLAGS | R},
+    {"grain_w", "set the width of each grain in px", OFFSET(grain_w), AV_OPT_TYPE_UINT, {.i64=0}, 0, 1 << 14, FLAGS | R},
+    {"grain_h", "set the height of each grain in px", OFFSET(grain_h), AV_OPT_TYPE_UINT, {.i64=0}, 0, 1 << 14, FLAGS | R},
+    {"zoom", "set zoom amount", OFFSET(zoom), AV_OPT_TYPE_UINT, {.i64=1}, 1, 1 << 8, FLAGS | R},
     {"zoom_time", "set number of frames before zoom offset is reset", OFFSET(zoom_time), AV_OPT_TYPE_UINT, {.i64=0}, 0, UINT_MAX, FLAGS | R},
     {"static_time","set number of frames before grain positions are reset", OFFSET(static_time), AV_OPT_TYPE_UINT, {.i64=0}, 0, UINT_MAX, FLAGS | R},
     {"seed", "set seed for AVlfg", OFFSET(seed), AV_OPT_TYPE_INT64, {.i64=-1}, -1, UINT32_MAX, FLAGS},
@@ -335,12 +335,13 @@ static void copy_grain_RGB(AVFrame *dst, const AVFrame *src, int sx, int sy, int
         d_row_offset = dy + row;
         s_row_offset = sy + row / zoom;
         for (int col = 0; col < grain_w; col += col_step) {
+            int zoom_col = col / zoom;
             d1_col_offset = (dx + col) * N_RGB_PLANES + RGB_0_OFFSET;
-            s1_col_offset = (sx + col / zoom) * N_RGB_PLANES + RGB_0_OFFSET;
+            s1_col_offset = (sx + zoom_col) * N_RGB_PLANES + RGB_0_OFFSET;
             d2_col_offset = (dx + col) * N_RGB_PLANES + RGB_1_OFFSET;
-            s2_col_offset = (sx + col / zoom) * N_RGB_PLANES + RGB_1_OFFSET;
+            s2_col_offset = (sx + zoom_col) * N_RGB_PLANES + RGB_1_OFFSET;
             d3_col_offset = (dx + col) * N_RGB_PLANES + RGB_2_OFFSET;
-            s3_col_offset = (sx + col / zoom) * N_RGB_PLANES + RGB_2_OFFSET;
+            s3_col_offset = (sx + zoom_col) * N_RGB_PLANES + RGB_2_OFFSET;
             if (mode != MODE_DITHER) {
                 if (!ghosting) {
                     copy_px_data0(dst, src, d_row_offset, s_row_offset, d1_col_offset, s1_col_offset);
@@ -399,9 +400,10 @@ static void granulate(const GranulateContext *ctx, AVFrame *dst, AVFrame **src, 
 
 static void grain_step(GranulateContext *ctx, unsigned grain_count)
 {
-    if (++ctx->grain_pos[grain_count].time_acc < ctx->grain_rate)
-        ctx->grain_pos[grain_count].time_offset++;
-    else
+    if (++ctx->grain_pos[grain_count].time_acc < ctx->grain_rate) {
+        if (++ctx->grain_pos[grain_count].time_offset == ctx->buffer_size)
+            ctx->grain_pos[grain_count].time_offset = 0;
+    } else
         ctx->grain_pos[grain_count].time_acc = 0;
 }
 
