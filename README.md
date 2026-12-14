@@ -1,7 +1,8 @@
 # FF_VF_GRANULATE English
 (Italiano più sotto)  
 
-FFMPEG Filter (Video Granulator) that granulates past frames into the current frame.  
+A deterministic FFMPEG Filter (Video Granulator) that granulates past frames into the current frame.  
+Each grain has its own independent struct that keeps track of its position and duration.  
 The filter supports 8-bit planar YUV 4:2:0, 4:2:2, 4:4:4, 8-bit grayscale, RGB24 and BGR24.  
 
 A GUI version developed by cranio_is_thinking is available in the release section
