@@ -1,150 +1,646 @@
-# FF_VF_GRANULATE English
-(Italiano più sotto)  
+## the end
+is never
 
-A deterministic FFMPEG Filter (Video Granulator) that granulates past frames into the current frame.  
-Each grain has its own independent struct that keeps track of its position and duration.  
-The filter supports 8-bit planar YUV 4:2:0, 4:2:2, 4:4:4, 8-bit grayscale, RGB24 and BGR24.  
+## the end
+is never
 
-A GUI version developed by cranio_is_thinking is available in the release section  
+## the end
+is never
 
-## Files
+## the end
+is never
 
-- `vf_granulate.c` -> the filter itself
+## the end
+is never
 
-## FFmpeg compilation
+## the end
+is never
 
-Copy `vf_granulate.c` in `libavfilter/` add record to
-`allfilters.c` "extern const FFFilter ff_vf_granulate;"
-and to `Makefile` "OBJS-$(CONFIG_GRANULATE_FILTER) += vf_granulate.o".
-Go back to ffmpeg root and send command "./configure" and then "make".
+## the end
+is never
 
-## Parameters and usage
+## the end
+is never
 
-`n_grains` : Set the number of grains per frame [UINT 0 - 2^24] [default 1]. Set to 0 at initialization to pass frames through unchanged.  
-When changed at runtime, if the new value is bigger than the one given at initialization, n_grains is reduced to the initialization value. This is also true for value 0 at initialization.  
-When lowered at runtime, the left-out grains will simply be not drawn. Their properties will still be evaluated every cycle.
+## the end
+is never
 
-`buffer` : Set the size of the buffer of frames (FIFO)(Includes current frame) [UINT 1 - 2^12] [default 8]  
-A large buffer requires a lot of memory.  
-With a buffer of 1 only the current frame is buffered and used for grain generation (in-frame-granulation). The bigger the buffer the more frames in the past are stored.
+## the end
+is never
 
-`feedback` : Feeds the result of the granulation in the current buffer position [UINT 0 - 1] [default 0]  
-When activated the filter copies the entire frame an additional time at the end of each filter_frame call to store the effect of the granulation in the buffer.  
-If deactivated the buffer will, after a complete cycle, be clean of fed back frames.
+## the end
+is never
 
-`duration` : Set the maximum number of output frames before each grain chooses a new starting frame from the buffer [UINT 0 - UINT_MAX] default [1]  
-This timer is independent of the grain's spatial position  
-During the buffer warm-up, each new selection starts from a frame already in the buffer. The first selection starts from the first input frame. With the default @code{grain_rate=1} all grains are generated from the current input frame until the next re-positioning.
+## the end
+is never
 
-`grain_rate` : Set the number of frames for which a grain holds the same position in the buffer [UINT 1 - 2^12] [default 1]  
-A new source selection can cut the hold short.  
-A held slot can change contents if the input overwrites it.
+## the end
+is never
 
-`jitter` : Set the chance of renewing a grain early (only works with duration > 1) [UINT 0 - 9] [default 0]
+## the end
+is never
 
-`mode` : Set the type of granulation  
-    0 = pixel : rectangular grains [default]  
-    1 = interlaced h : granulates every other line  
-    2 = interlaced v : granulates every other column  
-    3 = dither : sets random interlacing of granulated pixels and original pixels  
+## the end
+is never
 
-`ghosting` : Sets components separation  
-    0 = no ghosting : no ghosting [default]  
-    1 = luma ghosting : only luma granulation  
-    2 = chroma ghosting : only chroma granulation  
+## the end
+is never
 
-`pos_lock` : Locks the position of the grains to the relative position in the origin buffered frame [UINT 0 - 1] [default 0]
+## the end
+is never
 
-`grain_w` : Set the width of the grains - If set to 0, each grain will have the width of the INPUT frame [UINT 0 - 2^14] [default 0]
+## the end
+is never
 
-`grain_h` : Set the height of the grains - If set to 0, each grain will have the height of the INPUT frame [UINT 0 - 2^14] [default 0]
+## the end
+is never
 
-`zoom` : Set the amount of zoom applied to the grains [UINT 1 - 2^8] [default 1]
+## the end
+is never
 
-`zoom_time` : Set how often, in frames, zoom offsets are reset [UINT 0 - UINT_MAX] [default 0]
+## the end
+is never
 
-`static_time` : Set how often, in frames, zoom offsets are reset [UINT 0 - UINT_MAX] [default 0]  
-Resets occur at multiples of this value in the filter's frame count, starting from zero. A change to the effective grain size also resets the positions.
+## the end
+is never
 
-`seed` : Set the seed for the internal AVlfg - If -1, the seed is generated randomly [INT64 -1 - UINT32_MAX] [default -1]
+## the end
+is never
 
-## Commands
+## the end
+is never
 
-Filter usage:  
-./ffmpeg -i "video path" -vf "granulate=parameter1=x:parameter2=y..." "output path"  
-For live direct Output:  
-./ffmpeg -stream_loop -1 -re -i "video path" -vf "granulate=parameter1=x:parameter2=y..." -f matroska - | (program to handle output es. cvlc) -  
-The following parameters can be modulated at runtime  
-`n_grains` `feedback` `duration` `grain_rate` `jitter` `mode` `ghosting` `pos_lock` `grain_w` `grain_h` `zoom` `zoom_time` `static_time`  
-To modulate a parameter runtime, press `c` on the ffmpeg interface and write:  
-`granulate (time to wait "-1" for ASAP) "param" "value"`  Press enter
+## the end
+is never
 
-# FF_VF_GRANULATE Italiano
+## the end
+is never
 
-Filtro FFMPEG (Granulatore Video) che granula frame precedenti in quello attuale,
-Progetto Tesi Triennale IUAV Arti Multimediali  
+## the end
+is never
 
-Release con GUI sviluppato da cranio_is_thinking in release
+## the end
+is never
 
-## Files
+## the end
+is never
 
-- `vf_granulate.c` -> implementazione del filtro
+## the end
+is never
 
-## Integrazione in FFmpeg
+## the end
+is never
 
-Copiare `vf_granulate.c` in `libavfilter/` e aggiungere la voce in
-`allfilters.c` "extern const FFFilter ff_vf_granulate;"
-e nel `Makefile` "OBJS-$(CONFIG_GRANULATE_FILTER) += vf_granulate.o".
-Nella root di ffmpeg, mandare comando "./configure" e poi "make".
+## the end
+is never
 
-## Parametri e utilizzo
+## the end
+is never
 
-`n_grains` : Numero di grani per frame [UINT 0 - 2^24] [default 1]
+## the end
+is never
 
-`buffer` : Numero di frame archiviati nel buffer fifo [UINT 1 - 2^12] [default 8]
+## the end
+is never
 
-`feedback` : Salva il risultato della granulazione nell'attuale posizione del buffer [UINT 0 - 1] [default 0]
+## the end
+is never
 
-`duration` : Durata, in frame, dei grani [UINT 0 - UINT_MAX] [default 1]
+## the end
+is never
 
-`grain_rate` : Numero di frame per i quali un grano mantiene la stessa posizione nel buffer [UINT 1 - 2^12] [default 1]
+## the end
+is never
 
-`jitter` : Quantità di jitter applicato alla durata dei grani (solo per grani di durata maggiore di 1) [UINT 0 - 9] [default 0]
+## the end
+is never
 
-`mode` : Tipo di grani da usare  
-    0 = pixel : grani interi [default]  
-    1 = interlaced h : grani a righe alterne  
-    2 = interlaced v : grani a colonne alterne  
-    3 = dither : grani che alternano pixel originali e granulati in modo casuale  
+## the end
+is never
 
-`ghosting` : Divisione dei componenti  
-    0 = no ghosting : nessun ghosting [default]  
-    1 = luma ghosting : solo componente luma usata per granulare  
-    2 = chroma ghosting : solo componente chroma usata per granulare 
+## the end
+is never
 
-`pos_lock` : Blocca la posizione dei grani alla posizione nel frame del buffer di origine [UINT 0 - 1] [default 0]
+## the end
+is never
 
-`grain_w` : Larghezza in pixel di ogni grano [UINT 0 - 2^14] [default 0]
+## the end
+is never
 
-`grain_h` : Altezza in pixel di ogni grano  [UINT 0 - 2^14] [default 0]  
+## the end
+is never
 
-*Se w o h sono a zero, seguiranno le rispettive dimensioni del frame di input
+## the end
+is never
 
-`zoom` : Zoom sul grano [UINT 1 - 2^8] [default 1]
+## the end
+is never
 
-`zoom_time` : Numero di frame per i quali l'offset dei grani zoomati rimane fisso [UINT 0 - UINT_MAX] [default 0]
+## the end
+is never
 
-`static_time` : Numero di frame prima del reset delle coordinate dei grain [UINT 0 - UINT_MAX] [default 0]
+## the end
+is never
 
-`seed` : Seed per AVlfg, quando -1 casuale [INT64 -1 - UINT32_MAX] [default -1]
+## the end
+is never
 
-## Comandi
+## the end
+is never
 
-Per usare il filtro:  
-./ffmpeg -i "path file di input" -vf "granulate=parametro1=x:parametro2=y..." "path di output"  
-Per usare il filtro con Output diretto in riproduzione:  
-./ffmpeg -stream_loop -1 -re -i "path file di input" -vf "granulate=parameter1=x:parameter2=y..." -f matroska - | (programma di gestione output es. cvlc) -  
-I seguenti parametri sono modulabili runtime:  
-`n_grains` `feedback` `duration` `grain_rate` `jitter` `mode` `ghosting` `pos_lock` `grain_w` `grain_h` `zoom` `zoom_time` `static_time`  
-Per modifica runtime premere `c` sull'interfaccia ffmpeg e scrivere:  
-`granulate (time to wait "-1" for ASAP) "param" "value"` Premere invio
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
+is never
+
+## the end
