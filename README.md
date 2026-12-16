@@ -6,7 +6,7 @@ Each grain has its own independent struct that keeps track of its position and d
 The filter supports 8-bit planar YUV 4:2:0, 4:2:2, 4:4:4, 8-bit grayscale, RGB24 and BGR24.  
 
 A GUI version developed by cranio_is_thinking is available in the release section  
-![granuli_img](https://raw.githubusercontent.com/gianPa0I0/granuli/refs/heads/figure/long_grains.png)
+![granuli_img](https://raw.githubusercontent.com/gianPa0I0/granuli/refs/heads/figure/long_grains.jpg)
 
 ## Files
 
