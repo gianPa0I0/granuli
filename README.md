@@ -6,6 +6,7 @@ Each grain has its own independent struct that keeps track of its position and d
 The filter supports 8-bit planar YUV 4:2:0, 4:2:2, 4:4:4, 8-bit grayscale, RGB24 and BGR24.  
 
 ![rapid_dither_full](https://github.com/gianPa0I0/granuli/blob/figure/rapid_dither_full.GIF?raw=true)
+n_grains=4    buffer=600    duration=1    mode=3    grain_w/h=0  
 
 A GUI version developed by cranio_is_thinking is available in the release section
 
