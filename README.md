@@ -9,7 +9,7 @@ The filter supports 8-bit planar YUV 4:2:0, 4:2:2, 4:4:4, 8-bit grayscale, RGB24
 n_grains=4    buffer=600    duration=1    mode=3    grain_w/h=0  
 
 ![small_feedback](https://github.com/gianPa0I0/granuli/blob/figure/small_feedback.GIF?raw=true)  
-n_grains=250000    buffer=20    duration=7    grain_rate=2    jitter=1    mode=1    grain_w=2    grain_h=41    zoom=3    static_time=4  
+n_grains=250000    buffer=20    feedback=1    duration=7    grain_rate=2    jitter=1    mode=1    pos_lock=1    grain_w=2    grain_h=41    zoom=3    static_time=4  
 
 A GUI version developed by cranio_is_thinking is available in the release section
 
