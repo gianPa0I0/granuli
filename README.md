@@ -46,7 +46,7 @@ During the buffer warm-up, each new selection starts from a frame already in the
 A new source selection can cut the hold short.  
 A held slot can change contents if the input overwrites it.
 
-`jitter` : Set the chance of renewing a grain early (only works with duration > 1) [UINT 0 - 9] [default 0]
+`jitter` : Set the chance of renewing a grain early (only works with duration > 1) [UINT 0 - 12] [default 0]
 
 `mode` : Set the type of granulation  
     0 = pixel : rectangular grains [default]  
@@ -65,7 +65,8 @@ A held slot can change contents if the input overwrites it.
 
 `grain_h` : Set the height of the grains - If set to 0, each grain will have the height of the INPUT frame [UINT 0 - 2^14] [default 0]
 
-`zoom` : Set the amount of zoom applied to the grains [UINT 1 - 2^8] [default 1]
+`zoom` : Set the amount of zoom applied to the grains [UINT 0 - 12] [default 0]  
+The zoom grows exponentially each step (2^zoom). 0 means off.
 
 `zoom_time` : Set how often, in frames, zoom offsets are reset [UINT 0 - UINT_MAX] [default 0]
 
@@ -115,7 +116,7 @@ Nella root di ffmpeg, mandare comando "./configure" e poi "make".
 
 `grain_rate` : Numero di frame per i quali un grano mantiene la stessa posizione nel buffer [UINT 1 - 2^12] [default 1]
 
-`jitter` : Quantità di jitter applicato alla durata dei grani (solo per grani di durata maggiore di 1) [UINT 0 - 9] [default 0]
+`jitter` : Quantità di jitter applicato alla durata dei grani (solo per grani di durata maggiore di 1) [UINT 0 - 12] [default 0]
 
 `mode` : Tipo di grani da usare  
     0 = pixel : grani interi [default]  
@@ -136,7 +137,7 @@ Nella root di ffmpeg, mandare comando "./configure" e poi "make".
 
 *Se w o h sono a zero, seguiranno le rispettive dimensioni del frame di input
 
-`zoom` : Zoom sul grano [UINT 1 - 2^8] [default 1]
+`zoom` : Zoom sul grano [UINT 0 - 12] [default 0]
 
 `zoom_time` : Numero di frame per i quali l'offset dei grani zoomati rimane fisso [UINT 0 - UINT_MAX] [default 0]
 

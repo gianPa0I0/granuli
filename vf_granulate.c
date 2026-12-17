@@ -9,6 +9,7 @@
 #include "libavutil/opt.h"
 #include "libavutil/lfg.h"
 #include "libavutil/pixdesc.h"
+#include "libavutil/pixfmt.h"
 #include "libavutil/random_seed.h"
 #include "formats.h"
 #include "video.h"
@@ -23,7 +24,7 @@
 #define LCG_A 1664525u
 #define LCG_C 1013904223u
 
-static const uint32_t jitter_amount[] = {0, (1u << 15) - 1, (1u << 14) - 1, (1u << 13) - 1, (1u << 12) - 1, (1u << 11) - 1, (1u << 10) - 1, (1u << 8) - 1, (1u << 6) - 1, (1u << 4) - 1};
+static const uint32_t jitter_amount[] = {0, (1u << 15) - 1, (1u << 14) - 1, (1u << 13) - 1, (1u << 12) - 1, (1u << 11) - 1, (1u << 10) - 1, (1u << 9) - 1, (1u << 8) - 1, (1u << 7) - 1, (1u << 6) - 1, (1u << 5) - 1,(1u << 4) - 1};
 
 typedef enum FilterMode {
     MODE_PIXELS,
@@ -40,7 +41,7 @@ typedef enum GhostingMode {
 
 typedef void (*copy_grain)(AVFrame *dst, const AVFrame *src, int sx, int sy, int dx, int dy,
                             int w, int h, filter_mode mode, ghosting_mode ghosting, int zoom,
-                            uint8_t log2_chroma_h, uint8_t log2_chroma_w, uint32_t rand);
+                            uint8_t log2_chroma_h, uint8_t log2_chroma_w, int step, uint32_t rand);
 
 typedef struct GrainPos {
     int pos_x, pos_y;
@@ -54,6 +55,7 @@ typedef struct GranulateContext {
     const AVClass *class;
 
     uint8_t log2_chroma_h, log2_chroma_w;
+    int step;
     copy_grain copy_grain_fn;
     AVFrame **fbuffer;
     unsigned int n_grains, max_grains;
@@ -87,13 +89,13 @@ static const AVOption granulate_options[] = {
     {"feedback", "feedback granulation effect in the buffer", OFFSET(feedback), AV_OPT_TYPE_UINT, {.i64=0}, 0, 1, FLAGS | R},
     {"duration", "set the duration in frames of grains", OFFSET(duration), AV_OPT_TYPE_UINT, {.i64=1}, 1, UINT_MAX, FLAGS | R},
     {"grain_rate", "set number of frames for which a grain keeps the same position in the buffer", OFFSET(grain_rate), AV_OPT_TYPE_UINT, {.i64=1}, 1, 1 << 12, FLAGS | R},
-    {"jitter", "set the amount of jitter applied to grain duration", OFFSET(jitter), AV_OPT_TYPE_UINT, {.i64=0}, 0, 9, FLAGS | R},
+    {"jitter", "set the amount of jitter applied to grain duration", OFFSET(jitter), AV_OPT_TYPE_UINT, {.i64=0}, 0, 12, FLAGS | R},
     {"mode", "set granulation mode", OFFSET(mode), AV_OPT_TYPE_INT, {.i64=MODE_PIXELS}, MODE_PIXELS, MODE_DITHER, FLAGS | R},
     {"ghosting", "select type of ghosting", OFFSET(ghosting), AV_OPT_TYPE_INT, {.i64=NO_GHOSTING}, NO_GHOSTING, CHROMA_GHOSTING, FLAGS | R},
     {"pos_lock", "lock position of grains to the origin position in the buffered frame", OFFSET(pos_lock), AV_OPT_TYPE_UINT, {.i64=0}, 0, 1, FLAGS | R},
     {"grain_w", "set the width of each grain in px", OFFSET(grain_w), AV_OPT_TYPE_UINT, {.i64=0}, 0, 1 << 14, FLAGS | R},
     {"grain_h", "set the height of each grain in px", OFFSET(grain_h), AV_OPT_TYPE_UINT, {.i64=0}, 0, 1 << 14, FLAGS | R},
-    {"zoom", "set zoom amount", OFFSET(zoom), AV_OPT_TYPE_UINT, {.i64=1}, 1, 1 << 8, FLAGS | R},
+    {"zoom", "set zoom amount", OFFSET(zoom), AV_OPT_TYPE_UINT, {.i64=0}, 0, 12, FLAGS | R},
     {"zoom_time", "set number of frames before zoom offset is reset", OFFSET(zoom_time), AV_OPT_TYPE_UINT, {.i64=0}, 0, UINT_MAX, FLAGS | R},
     {"static_time","set number of frames before grain positions are reset", OFFSET(static_time), AV_OPT_TYPE_UINT, {.i64=0}, 0, UINT_MAX, FLAGS | R},
     {"seed", "set seed for AVlfg", OFFSET(seed), AV_OPT_TYPE_INT64, {.i64=-1}, -1, UINT32_MAX, FLAGS},
@@ -148,7 +150,8 @@ static int query_formats(const AVFilterContext *ctx, AVFilterFormatsConfig **cfg
 {
     GranulateContext *granulate_ctx = ctx->priv;
     static const enum AVPixelFormat pix_fmts[] = {AV_PIX_FMT_YUV420P, AV_PIX_FMT_YUV422P, AV_PIX_FMT_YUV444P,
-                                                AV_PIX_FMT_GRAY8, AV_PIX_FMT_RGB24, AV_PIX_FMT_BGR24, AV_PIX_FMT_NONE};
+                                                AV_PIX_FMT_YUV420P10LE, AV_PIX_FMT_YUV422P10LE, AV_PIX_FMT_YUV444P10LE,
+                                                AV_PIX_FMT_GRAY8, AV_PIX_FMT_GRAY10LE, AV_PIX_FMT_RGB24, AV_PIX_FMT_BGR24, AV_PIX_FMT_NONE};
 
     if (!granulate_ctx->max_grains)
         return 0;
@@ -161,11 +164,11 @@ static int granulate_process_command(AVFilterContext *ctx, const char *cmd, cons
     return ff_filter_process_command(ctx, cmd, arg, res, res_len, flags);
 }
 
-static void copy_grain_YUV(AVFrame *dst, const AVFrame *src, int sx, int sy, int dx, int dy, int grain_w, int grain_h, filter_mode mode, ghosting_mode ghosting, int zoom, uint8_t log2_chroma_h, uint8_t log2_chroma_w, uint32_t rand);
+static void copy_grain_YUV(AVFrame *dst, const AVFrame *src, int sx, int sy, int dx, int dy, int grain_w, int grain_h, filter_mode mode, ghosting_mode ghosting, int zoom, uint8_t log2_chroma_h, uint8_t log2_chroma_w, int step, uint32_t rand);
 
-static void copy_grain_GRAY(AVFrame *dst, const AVFrame *src, int sx, int sy, int dx, int dy, int grain_w, int grain_h, filter_mode mode, ghosting_mode ghosting, int zoom, uint8_t log2_chroma_h, uint8_t log2_chroma_w, uint32_t rand);
+static void copy_grain_GRAY(AVFrame *dst, const AVFrame *src, int sx, int sy, int dx, int dy, int grain_w, int grain_h, filter_mode mode, ghosting_mode ghosting, int zoom, uint8_t log2_chroma_h, uint8_t log2_chroma_w, int step, uint32_t rand);
 
-static void copy_grain_RGB(AVFrame *dst, const AVFrame *src, int sx, int sy, int dx, int dy, int grain_w, int grain_h, filter_mode mode, ghosting_mode ghosting, int zoom, uint8_t log2_chroma_h, uint8_t log2_chroma_w, uint32_t rand);
+static void copy_grain_RGB(AVFrame *dst, const AVFrame *src, int sx, int sy, int dx, int dy, int grain_w, int grain_h, filter_mode mode, ghosting_mode ghosting, int zoom, uint8_t log2_chroma_h, uint8_t log2_chroma_w, int step, uint32_t rand);
 
 static int config_props(AVFilterLink *inlink)
 {
@@ -178,15 +181,18 @@ static int config_props(AVFilterLink *inlink)
 
     granulate_ctx->log2_chroma_h = desc->log2_chroma_h;
     granulate_ctx->log2_chroma_w = desc->log2_chroma_w;
+    granulate_ctx->step = desc->comp[0].step;
 
     switch (inlink->format) {
         case AV_PIX_FMT_YUV420P:
-            granulate_ctx->copy_grain_fn = copy_grain_YUV; break;
         case AV_PIX_FMT_YUV422P:
-            granulate_ctx->copy_grain_fn = copy_grain_YUV; break;
         case AV_PIX_FMT_YUV444P:
+        case AV_PIX_FMT_YUV420P10LE:
+        case AV_PIX_FMT_YUV422P10LE:
+        case AV_PIX_FMT_YUV444P10LE:
             granulate_ctx->copy_grain_fn = copy_grain_YUV; break;
         case AV_PIX_FMT_GRAY8:
+        case AV_PIX_FMT_GRAY10LE:
             granulate_ctx->copy_grain_fn = copy_grain_GRAY; break;
         case AV_PIX_FMT_RGB24:
             granulate_ctx->copy_grain_fn = copy_grain_RGB; break;
@@ -212,21 +218,19 @@ end_config:
     return 0;
 }
 
-static av_always_inline void copy_px_data0(AVFrame *dst, const AVFrame *src, int d_row_offset, int s_row_offset, int d_col_offset,int s_col_offset) {
-    dst->data[0][d_row_offset * dst->linesize[0] + d_col_offset] = src->data[0][s_row_offset * src->linesize[0] + s_col_offset];
-}
-
-static av_always_inline void copy_px_data1(AVFrame *dst, const AVFrame *src, int d_row_offset, int s_row_offset, int d_col_offset,int s_col_offset) {
-    dst->data[1][d_row_offset * dst->linesize[1] + d_col_offset] = src->data[1][s_row_offset * src->linesize[1] + s_col_offset];
-}
-
-static av_always_inline void copy_px_data2(AVFrame *dst, const AVFrame *src, int d_row_offset, int s_row_offset, int d_col_offset,int s_col_offset) {
-    dst->data[2][d_row_offset * dst->linesize[2] + d_col_offset] = src->data[2][s_row_offset * src->linesize[2] + s_col_offset];
+static av_always_inline void copy_px_data(AVFrame *dst, const AVFrame *src, int d_row_offset, int s_row_offset, int d_col_offset,int s_col_offset, int step, unsigned char plane) {
+    if (step == 2) {
+        const uint16_t *src16 = (const uint16_t *)src->data[plane];
+        uint16_t *dst16 = (uint16_t *)dst->data[plane];
+        dst16[d_row_offset * (dst->linesize[plane] / 2) + d_col_offset] = src16[s_row_offset * (src->linesize[plane] / 2) + s_col_offset];
+    } else {
+        dst->data[plane][d_row_offset * dst->linesize[plane] + d_col_offset] = src->data[plane][s_row_offset * src->linesize[plane] + s_col_offset];
+    }
 }
 
 static void copy_grain_YUV(AVFrame *dst, const AVFrame *src, int sx, int sy, int dx, int dy,
                             int grain_w, int grain_h, filter_mode mode, ghosting_mode ghosting,
-                            int zoom, uint8_t log2_chroma_h, uint8_t log2_chroma_w, uint32_t rand)
+                            int zoom, uint8_t log2_chroma_h, uint8_t log2_chroma_w, int step, uint32_t rand)
 {
     int grain_w_chroma = AV_CEIL_RSHIFT(grain_w, log2_chroma_w);
     int grain_h_chroma = AV_CEIL_RSHIFT(grain_h, log2_chroma_h);
@@ -250,17 +254,17 @@ static void copy_grain_YUV(AVFrame *dst, const AVFrame *src, int sx, int sy, int
     if (ghosting != CHROMA_GHOSTING) {
         for (int row = 0; row < grain_h; row += row_step) {
             d_row_offset = dy + row;
-            s_row_offset = sy + row / zoom;
+            s_row_offset = sy + (row >> zoom);
             for (int col = 0; col < grain_w; col += col_step) {
                 d_col_offset = dx + col;
-                s_col_offset = sx + col / zoom;
+                s_col_offset = sx + (col >> zoom);
                 if (mode != MODE_DITHER) {
-                    copy_px_data0(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset);
+                    copy_px_data(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset, step, 0);
                 }
                 else {
                     rand = rand * LCG_A + LCG_C;
                     if (rand >> 31)
-                        copy_px_data0(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset);
+                        copy_px_data(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset, step, 0);
                 }
             }
         }
@@ -268,19 +272,19 @@ static void copy_grain_YUV(AVFrame *dst, const AVFrame *src, int sx, int sy, int
     if (ghosting != LUMA_GHOSTING) {
         for (int row = 0; row < grain_h_chroma; row += row_step) {
             d_row_offset = dy_chroma + row;
-            s_row_offset = sy_chroma + row / zoom;
+            s_row_offset = sy_chroma + (row >> zoom);
             for (int col = 0; col < grain_w_chroma; col += col_step) {
                 d_col_offset = dx_chroma + col;
-                s_col_offset = sx_chroma + col / zoom;
+                s_col_offset = sx_chroma + (col >> zoom);
                 if (mode != MODE_DITHER) {
-                    copy_px_data1(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset);
-                    copy_px_data2(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset);
+                    copy_px_data(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset, step, 1);
+                    copy_px_data(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset, step, 2);
                 }
                 else {
                     rand = rand * LCG_A + LCG_C;
                     if (rand >> 31) {
-                        copy_px_data1(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset);
-                        copy_px_data2(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset);
+                        copy_px_data(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset, step, 1);
+                        copy_px_data(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset, step, 2);
                     }
                 }
             }
@@ -290,7 +294,7 @@ static void copy_grain_YUV(AVFrame *dst, const AVFrame *src, int sx, int sy, int
 
 static void copy_grain_GRAY(AVFrame *dst, const AVFrame *src, int sx, int sy, int dx, int dy,
                             int grain_w, int grain_h, filter_mode mode, ghosting_mode ghosting,
-                            int zoom, uint8_t log2_chroma_h, uint8_t log2_chroma_w, uint32_t rand)
+                            int zoom, uint8_t log2_chroma_h, uint8_t log2_chroma_w, int step, uint32_t rand)
 {
     int row_step = 1;
     int col_step = 1;
@@ -306,17 +310,17 @@ static void copy_grain_GRAY(AVFrame *dst, const AVFrame *src, int sx, int sy, in
 
     for (int row = 0; row < grain_h; row += row_step) {
         d_row_offset = dy + row;
-        s_row_offset = sy + row / zoom;
+        s_row_offset = sy + (row >> zoom);
         for (int col = 0; col < grain_w; col += col_step) {
             d_col_offset = dx + col;
-            s_col_offset = sx + col / zoom;
+            s_col_offset = sx + (col >> zoom);
             if (mode != MODE_DITHER) {
-                copy_px_data0(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset);
+                copy_px_data(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset, step, 0);
             }
             else {
                 rand = rand * LCG_A + LCG_C;
                 if (rand >> 31)
-                    copy_px_data0(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset);
+                    copy_px_data(dst, src, d_row_offset, s_row_offset, d_col_offset, s_col_offset, step, 0);
             }
         }
     }
@@ -324,7 +328,7 @@ static void copy_grain_GRAY(AVFrame *dst, const AVFrame *src, int sx, int sy, in
 
 static void copy_grain_RGB(AVFrame *dst, const AVFrame *src, int sx, int sy, int dx, int dy,
                             int grain_w, int grain_h, filter_mode mode, ghosting_mode ghosting,
-                            int zoom, uint8_t log2_chroma_h, uint8_t log2_chroma_w, uint32_t rand)
+                            int zoom, uint8_t log2_chroma_h, uint8_t log2_chroma_w, int step, uint32_t rand)
 {
     int row_step = 1;
     int col_step = 1;
@@ -341,9 +345,9 @@ static void copy_grain_RGB(AVFrame *dst, const AVFrame *src, int sx, int sy, int
 
     for (int row = 0; row < grain_h; row += row_step) {
         d_row_offset = dy + row;
-        s_row_offset = sy + row / zoom;
+        s_row_offset = sy + (row >> zoom);
         for (int col = 0; col < grain_w; col += col_step) {
-            int zoom_col = col / zoom;
+            int zoom_col = col >> zoom;
             d1_col_offset = (dx + col) * N_RGB_PLANES + RGB_0_OFFSET;
             s1_col_offset = (sx + zoom_col) * N_RGB_PLANES + RGB_0_OFFSET;
             d2_col_offset = (dx + col) * N_RGB_PLANES + RGB_1_OFFSET;
@@ -352,35 +356,35 @@ static void copy_grain_RGB(AVFrame *dst, const AVFrame *src, int sx, int sy, int
             s3_col_offset = (sx + zoom_col) * N_RGB_PLANES + RGB_2_OFFSET;
             if (mode != MODE_DITHER) {
                 if (!ghosting) {
-                    copy_px_data0(dst, src, d_row_offset, s_row_offset, d1_col_offset, s1_col_offset);
-                    copy_px_data0(dst, src, d_row_offset, s_row_offset, d2_col_offset, s2_col_offset);
-                    copy_px_data0(dst, src, d_row_offset, s_row_offset, d3_col_offset, s3_col_offset);
+                    copy_px_data(dst, src, d_row_offset, s_row_offset, d1_col_offset, s1_col_offset, step, 0);
+                    copy_px_data(dst, src, d_row_offset, s_row_offset, d2_col_offset, s2_col_offset, step, 0);
+                    copy_px_data(dst, src, d_row_offset, s_row_offset, d3_col_offset, s3_col_offset, step, 0);
                 }
                 else {
                     rand = rand * LCG_A + LCG_C;
                     if (rand >> 30 & 1)
-                        copy_px_data0(dst, src, d_row_offset, s_row_offset, d1_col_offset, s1_col_offset);
+                        copy_px_data(dst, src, d_row_offset, s_row_offset, d1_col_offset, s1_col_offset, step, 0);
                     if (rand >> 29 & 1)
-                        copy_px_data0(dst, src, d_row_offset, s_row_offset, d2_col_offset, s2_col_offset);
+                        copy_px_data(dst, src, d_row_offset, s_row_offset, d2_col_offset, s2_col_offset, step, 0);
                     if (rand >> 28 & 1)
-                        copy_px_data0(dst, src, d_row_offset, s_row_offset, d3_col_offset, s3_col_offset);
+                        copy_px_data(dst, src, d_row_offset, s_row_offset, d3_col_offset, s3_col_offset, step, 0);
                 }
             }
             else {
                 rand = rand * LCG_A + LCG_C;
                 if (rand >> 31) {
                     if (!ghosting) {
-                        copy_px_data0(dst, src, d_row_offset, s_row_offset, d1_col_offset, s1_col_offset);
-                        copy_px_data0(dst, src, d_row_offset, s_row_offset, d2_col_offset, s2_col_offset);
-                        copy_px_data0(dst, src, d_row_offset, s_row_offset, d3_col_offset, s3_col_offset);
+                        copy_px_data(dst, src, d_row_offset, s_row_offset, d1_col_offset, s1_col_offset, step, 0);
+                        copy_px_data(dst, src, d_row_offset, s_row_offset, d2_col_offset, s2_col_offset, step, 0);
+                        copy_px_data(dst, src, d_row_offset, s_row_offset, d3_col_offset, s3_col_offset, step, 0);
                         }
                     else {
                         if (rand >> 30 & 1)
-                            copy_px_data0(dst, src, d_row_offset, s_row_offset, d1_col_offset, s1_col_offset);
+                            copy_px_data(dst, src, d_row_offset, s_row_offset, d1_col_offset, s1_col_offset, step, 0);
                         if (rand >> 29 & 1)
-                            copy_px_data0(dst, src, d_row_offset, s_row_offset, d2_col_offset, s2_col_offset);
+                            copy_px_data(dst, src, d_row_offset, s_row_offset, d2_col_offset, s2_col_offset, step, 0);
                         if (rand >> 28 & 1)
-                            copy_px_data0(dst, src, d_row_offset, s_row_offset, d3_col_offset, s3_col_offset);
+                            copy_px_data(dst, src, d_row_offset, s_row_offset, d3_col_offset, s3_col_offset, step, 0);
                     }
                 }
             }
@@ -402,7 +406,7 @@ static void granulate(const GranulateContext *ctx, AVFrame *dst, AVFrame **src, 
         g_src = (ctx->buffer_index + ctx->buffer_size - ctx->grain_pos[grain_count].time_offset) % ctx->buffer_size;
         src_f = src[g_src];
 
-        ctx->copy_grain_fn(dst, src_f, grain_pos[grain_count].g_pos_x + grain_pos[grain_count].zoom_offset_w, grain_pos[grain_count].g_pos_y + grain_pos[grain_count].zoom_offset_h, grain_pos[grain_count].pos_x, grain_pos[grain_count].pos_y, grain_w, grain_h, ctx->mode, ctx->ghosting, ctx->zoom, ctx->log2_chroma_h, ctx->log2_chroma_w, ctx->grain_pos[grain_count].rand);
+        ctx->copy_grain_fn(dst, src_f, grain_pos[grain_count].g_pos_x + grain_pos[grain_count].zoom_offset_w, grain_pos[grain_count].g_pos_y + grain_pos[grain_count].zoom_offset_h, grain_pos[grain_count].pos_x, grain_pos[grain_count].pos_y, grain_w, grain_h, ctx->mode, ctx->ghosting, ctx->zoom, ctx->log2_chroma_h, ctx->log2_chroma_w, ctx->step, ctx->grain_pos[grain_count].rand);
     }
 }
 
@@ -452,8 +456,8 @@ static void set_time(GranulateContext *ctx, unsigned grain_count)
 static void set_zoom(GranulateContext *ctx, unsigned grain_count)
 {
     GrainPos *grain_pos = ctx->grain_pos;
-    grain_pos[grain_count].zoom_offset_w = ctx->zoom > 1 ? av_lfg_get(ctx->lfg) % ctx->zoom_range_w : 0;
-    grain_pos[grain_count].zoom_offset_h = ctx->zoom > 1 ? av_lfg_get(ctx->lfg) % ctx->zoom_range_h : 0;
+    grain_pos[grain_count].zoom_offset_w = ctx->zoom > 0 ? av_lfg_get(ctx->lfg) % ctx->zoom_range_w : 0;
+    grain_pos[grain_count].zoom_offset_h = ctx->zoom > 0 ? av_lfg_get(ctx->lfg) % ctx->zoom_range_h : 0;
     ctx->zoom_set = ctx->zoom;
 }
 
@@ -505,8 +509,8 @@ static int filter_frame(AVFilterLink *inlink, AVFrame *in)
         granulate_ctx->grain_h = height;
     }
 
-    granulate_ctx->zoom_range_w = granulate_ctx->grain_w - ((granulate_ctx->grain_w - 1) / granulate_ctx->zoom);
-    granulate_ctx->zoom_range_h = granulate_ctx->grain_h - ((granulate_ctx->grain_h - 1) / granulate_ctx->zoom);
+    granulate_ctx->zoom_range_w = granulate_ctx->grain_w - ((granulate_ctx->grain_w - 1) >> granulate_ctx->zoom);
+    granulate_ctx->zoom_range_h = granulate_ctx->grain_h - ((granulate_ctx->grain_h - 1) >> granulate_ctx->zoom);
 
     const int general_zoom_redraw = (granulate_ctx->zoom_set != granulate_ctx->zoom || (granulate_ctx->zoom_time) && !(granulate_ctx->frame_count % granulate_ctx->zoom_time));
 
