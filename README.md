@@ -3,7 +3,7 @@
 
 A deterministic FFMPEG Filter (Video Granulator) that granulates past frames into the current frame.  
 Each grain has its own independent struct that keeps track of its position and duration.  
-The filter supports 8-bit planar YUV 4:2:0, 4:2:2, 4:4:4, 8-bit grayscale, RGB24 and BGR24.  
+The filter supports 8-bit planar YUV 4:2:0, 4:2:2, 4:4:4; 10-bit planar YUV 4:2:0, 4:2:2, 4:4:4; 8-bit grayscale; 10-bit grayscale; RGB24; BGR24.
 
 ![rapid_dither_full](https://github.com/gianPa0I0/granuli/blob/figure/rapid_dither_full.GIF?raw=true)  
 n_grains=4    buffer=600    duration=1    mode=3    grain_w/h=0  
